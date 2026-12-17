@@ -70,6 +70,15 @@ describe("asMarkdown", () => {
     expect(withAcceptVary(encoding).headers.get("vary")).toBe("Accept-Encoding, Accept");
   });
 
+  it("adds Vary to a redirect whose headers are locked instead of throwing", () => {
+    const redirect = Response.redirect("https://tweetfolio.fyi/admin", 302);
+    const answer = withAcceptVary(redirect);
+
+    expect(answer.status).toBe(302);
+    expect(answer.headers.get("location")).toBe("https://tweetfolio.fyi/admin");
+    expect(answer.headers.get("vary")).toBe("Accept");
+  });
+
   it("tells the agent where the search is, before the page's own text", async () => {
     const text = await (await asMarkdown(home())).text();
 

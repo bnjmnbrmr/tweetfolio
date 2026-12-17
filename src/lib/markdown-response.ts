@@ -43,8 +43,21 @@ export function withAcceptVary(response: Response): Response {
   const vary = response.headers.get("vary");
   const merged = withAccept(vary);
   if (merged === vary) return response;
-  response.headers.set("vary", merged);
-  return response;
+  try {
+    response.headers.set("vary", merged);
+    return response;
+  } catch {
+    /* Some answers carry locked headers — a redirect or a response passed through from fetch —
+     * and changing them in place throws. Copy the head and wrap the same body instead; without
+     * this an OAuth redirect became a 500 error page before the browser ever left the site. */
+    const headers = new Headers(response.headers);
+    headers.set("vary", merged);
+    return new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    });
+  }
 }
 
 /**
