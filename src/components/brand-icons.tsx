@@ -26,6 +26,27 @@ export function LinkedinIcon({ size = 16 }: { size?: number }) {
   );
 }
 
+/* tweetfolio's own bird mark, from the white favicon (64x64). Drawn inline rather than pulled
+ * from the file so it takes currentColor and stays crisp on the page's dark ground. */
+export function TweetfolioMark({ size = 24, className }: { size?: number; className?: string }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 64 64"
+      fill="currentColor"
+      aria-hidden="true"
+      className={className}
+    >
+      <path
+        d="M14.9576 9.79672C18.8472 15.621 24.3108 19.9613 28.6504 22.5026C29.4848 23.0373 30.0545 22.7925 30.3594 21.7682C31.604 18.1556 38.4246 19.7302 37.9595 23.5228C37.7845 24.5771 38.1892 25.0469 39.1736 24.932C44.188 24.5503 51.0014 23.0443 57.0504 19.5146C59.6439 18.0608 61.0455 19.1027 60.1608 21.1564C56.4948 30.3678 48.924 35.5988 40.7764 37.1046C40.3267 37.2744 40.4266 37.4344 41.0762 37.5843L45.7383 37.8396C46.9525 37.9147 47.1873 38.3794 46.4427 39.2338C43.1819 42.6888 37.7851 44.727 34.1199 44.5993C33.5702 44.6092 33.3179 44.9615 33.3628 45.656L33.7668 53.2413C33.8266 54.7604 33.3144 55.0527 32.2302 54.1182L28.5053 50.6924C28.0532 50.2802 27.5335 50.1602 26.9463 50.3325L22.0967 51.7787C20.7126 52.1433 20.3803 51.6561 21.1 50.317L24.7883 43.6765C25.1332 43.0719 25.0607 42.6446 24.5711 42.3948C21.2208 40.9029 17.2637 36.7051 15.8475 32.1703C15.5528 31.076 15.9675 30.7612 17.0918 31.226L21.3939 33.0403C22.0435 33.1903 22.2034 33.0904 21.8737 32.7405C15.2108 27.8155 10.6994 19.7951 11.4423 9.90882C11.5475 7.67523 13.2639 7.35309 14.9576 9.79672ZM31.431 24.684L35.7182 25.6738C36.2378 25.7937 36.3153 26.0511 35.9505 26.4458L33.2594 29.2113C32.7197 29.7709 32.3299 29.6809 32.0901 28.9414L30.8837 25.2761C30.7289 24.7614 30.9113 24.564 31.431 24.684Z"
+        fillRule="evenodd"
+        clipRule="evenodd"
+      />
+    </svg>
+  );
+}
+
 /* studenta's own mark, taken from the logo the site ships (256x256, two chevrons). It is a
  * single flat glyph, so it tints like the rest: no file, no fixed grey. */
 export function StudentaMark({ size = 14 }: { size?: number }) {

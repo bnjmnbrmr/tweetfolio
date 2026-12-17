@@ -416,6 +416,48 @@ a[href]:is(:hover, :focus-visible) .link-ink {
 }
 
 /*
+ * The bird beside the site's name in the intro line. It settles in just after the sentence,
+ * tilting out of a small rise, and lifts with a slight turn when a reader points at the
+ * wordmark. Reduced motion keeps the bird still at its resting size and place.
+ */
+.brand-mark {
+  animation: brand-mark-in 650ms cubic-bezier(0.16, 1, 0.3, 1) 120ms both;
+  transition:
+    translate 260ms cubic-bezier(0.16, 1, 0.3, 1),
+    rotate 260ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.brand-lockup:hover .brand-mark {
+  translate: 0 -2px;
+  rotate: -6deg;
+}
+
+@keyframes brand-mark-in {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+    rotate: -10deg;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+    rotate: 0deg;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .brand-mark {
+    animation: none;
+    transition: none;
+  }
+
+  .brand-lockup:hover .brand-mark {
+    translate: none;
+    rotate: none;
+  }
+}
+
+/*
  * A carousel's turn. The line is drawn by the browser instead of by a state update every frame,
  * so a wall of turning cards costs no work on the main thread.
  */

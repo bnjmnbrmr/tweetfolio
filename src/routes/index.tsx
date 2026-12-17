@@ -13,6 +13,7 @@ import {
   GithubIcon,
   LinkedinIcon,
   StudentaMark,
+  TweetfolioMark,
   XIcon,
 } from "@/components/brand-icons";
 import { LEGAL_PAGES } from "@/lib/legal";
@@ -2172,8 +2173,15 @@ function Index() {
           <div className="space-y-6 px-2">
             <div className="space-y-3">
               <h1 className="leading-relaxed">
-                This is <span className="font-medium text-foreground">tweetfolio</span>, a
-                hand-picked archive of the coolest design posts on X.
+                This is{" "}
+                {/* The mark stands beside the name in the same white ink, sized a little larger
+                    than the line so the logo reads before the sentence does. The two stay on
+                    one line together, so a wrap never leaves the bird on its own. */}
+                <span className="brand-lockup inline-flex items-center gap-1.5 whitespace-nowrap align-middle font-medium text-foreground">
+                  <TweetfolioMark size={20} className="brand-mark shrink-0" />
+                  tweetfolio
+                </span>
+                , a hand-picked archive of the coolest design posts on X.
               </h1>
               <p className="flex flex-wrap items-center gap-2 text-sm">
                 Made by{" "}
