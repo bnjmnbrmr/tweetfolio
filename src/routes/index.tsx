@@ -52,6 +52,7 @@ import {
 } from "@/lib/filters";
 import { placePreview, type Placement } from "@/lib/preview";
 import type { PreviewMedia } from "@/lib/preview-record";
+import { canAutoplayClip } from "@/lib/video-autoplay";
 import { SITE_AUTHOR, SITE_DESCRIPTION, SITE_NAME, SITE_URL, socialMeta } from "@/lib/seo";
 import signatureArt from "@/assets/signature.svg?raw";
 
@@ -225,7 +226,9 @@ function PreviewClip({ media, playing }: { media: PreviewMedia; playing: boolean
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    if (!playing) {
+    // A web view that forbids inline playback would throw the clip full-screen; stay on the
+    // poster there instead.
+    if (!playing || !canAutoplayClip()) {
       el.pause();
       return;
     }
@@ -584,6 +587,8 @@ function Card({
     const el = ref.current;
     if (!el || typeof IntersectionObserver === "undefined") return;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    // A clip that would open full-screen in an in-app web view stays on its poster.
+    if (!canAutoplayClip()) return;
     const io = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
