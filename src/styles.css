@@ -416,6 +416,38 @@ a[href]:is(:hover, :focus-visible) .link-ink {
 }
 
 /*
+ * The paid card between the posts. It has to read as an ad at once and still be worth a look,
+ * so it leaves the posts' plain grey for a teal-tinted panel with an accent ring and its own
+ * button. The teal is the hue --link-hover already uses on hover, so the card stands apart
+ * without adding a second colour to the page.
+ */
+.sponsor-card {
+  background:
+    radial-gradient(130% 100% at 100% 0%, oklch(0.6088 0.0722 225.9 / 0.28), transparent 62%),
+    linear-gradient(180deg, oklch(0.26 0.02 225.9), var(--card) 78%);
+  box-shadow:
+    inset 0 1px 0 oklch(1 0 0 / 10%),
+    0 0 0 1px oklch(0.6088 0.0722 225.9 / 0.42),
+    0 16px 36px -22px oklch(0.6088 0.0722 225.9 / 0.65);
+  transition:
+    box-shadow 200ms ease,
+    translate 200ms ease;
+}
+
+.sponsor-card:is(:hover, :focus-visible) {
+  translate: 0 -2px;
+  box-shadow:
+    inset 0 1px 0 oklch(1 0 0 / 14%),
+    0 0 0 1px oklch(0.6088 0.0722 225.9 / 0.75),
+    0 20px 42px -20px oklch(0.6088 0.0722 225.9 / 0.8);
+}
+
+.sponsor-card:focus-visible {
+  outline: 2px solid var(--link-hover);
+  outline-offset: 3px;
+}
+
+/*
  * The splash on a fresh visit. The bird's shape is the glass: a faint copy sits underneath,
  * and a white copy clipped to the same path holds the rising water — the fill group travels
  * up from below the feet while two wave layers slide across the surface in opposite

@@ -167,15 +167,31 @@ function SponsorCard({ s }: { s: Sponsor }) {
       rel="noreferrer"
       onClick={() => track("sponsor_click", { name: s.name, slot: "grid" })}
       data-markdown="skip"
-      className="mb-4 block break-inside-avoid rounded-lg bg-card p-5 ring-1 ring-border transition hover:shadow-[var(--shadow-card)]"
+      className="sponsor-card group mb-5 block break-inside-avoid rounded-2xl p-5"
     >
-      <AdLabel />
-      <Img src={s.icon} alt="" width={48} height={48} className="mt-6 h-12 w-12 rounded-xl" />
-      <p className="mt-4 text-foreground link-ink">{s.name}</p>
-      <p className="flex items-center gap-1 text-sm text-muted-foreground">
-        {s.tagline}
-        <ArrowUpRightIcon />
-      </p>
+      <span className="flex items-center justify-between gap-3">
+        <AdLabel />
+        <span className="text-[10px] font-semibold tracking-[0.08em] text-[color:var(--link-hover)] uppercase">
+          Sponsored
+        </span>
+      </span>
+      <span className="mt-5 flex items-center gap-3.5">
+        <Img
+          src={s.icon}
+          alt=""
+          width={56}
+          height={56}
+          className="size-14 shrink-0 rounded-2xl ring-1 ring-white/15"
+        />
+        <span className="min-w-0">
+          <span className="block truncate text-lg text-foreground link-ink">{s.name}</span>
+          <span className="mt-0.5 block text-sm leading-snug">{s.tagline}</span>
+        </span>
+      </span>
+      <span className="mt-5 flex w-full items-center justify-center gap-1.5 rounded-lg bg-[color:var(--link-hover)] px-3 py-2 text-sm font-medium text-background transition group-hover:brightness-110">
+        Visit {s.name}
+        <ArrowUpRightIcon size={16} />
+      </span>
     </a>
   );
 }
@@ -2142,7 +2158,7 @@ function Index() {
 
   const gridItems: React.ReactNode[] = [];
   visible.forEach((t, i) => {
-    gridItems.push(
+    const card = (
       <Card
         key={t.id}
         t={t}
@@ -2154,10 +2170,22 @@ function Index() {
         trending={trending.has(t.id)}
         hint={hint}
         lit={lit === t.id}
-      />,
+      />
     );
     const s = sponsors[Math.floor(i / 9) % sponsors.length];
-    if (i % 9 === 4 && s) gridItems.push(<SponsorCard key={`s${i}`} s={s} />);
+    /* Every ninth card carries the ad, starting after the second post: grouped with the post
+     * above it so the columns cannot break between them, which keeps the ad in the second or
+     * third row instead of landing at the top of a column. */
+    if (i % 9 === 1 && s) {
+      gridItems.push(
+        <div key={`group-${i}`} className="break-inside-avoid">
+          {card}
+          <SponsorCard key={`s${i}`} s={s} />
+        </div>,
+      );
+    } else {
+      gridItems.push(card);
+    }
   });
 
   return (
