@@ -18,7 +18,7 @@ import {
 } from "@/components/brand-icons";
 import { LEGAL_PAGES } from "@/lib/legal";
 import { SEARCH_DOC_PATH } from "@/lib/site-search";
-import { sponsorHref, sponsors, type Sponsor } from "@/lib/sponsors";
+import { sponsorCard, sponsorHref, sponsors, type Sponsor } from "@/lib/sponsors";
 import { parseShelf, readShelf, shelfParam, toggleShelfId, writeShelf } from "@/lib/shelf";
 import {
   ArrowUpRightIcon,
@@ -159,7 +159,17 @@ function SponsorRow({ s }: { s: Sponsor }) {
   );
 }
 
+/* The frame the sponsor's preview card fills, whatever shape its og:image came in. One fixed
+ * shape keeps the column from shifting while the picture loads and keeps the specimen in the
+ * sponsor sheet the same size as the card on the wall. */
+const SPONSOR_FRAME = "aspect-[1200/630]";
+
+/* The ad in the wall wears the same clothes as a post: a rounded picture on top, the name and
+ * one line of text beneath it. What sets it apart is the sponsor's own preview card, which is
+ * bright against the dark wall, and the Ad label on the picture. No second accent colour and no
+ * button of its own: the whole tile is the link, the way a post card is. */
 function SponsorCard({ s }: { s: Sponsor }) {
+  const card = sponsorCard(s);
   return (
     <a
       href={sponsorHref(s, "grid")}
@@ -167,31 +177,36 @@ function SponsorCard({ s }: { s: Sponsor }) {
       rel="noreferrer"
       onClick={() => track("sponsor_click", { name: s.name, slot: "grid" })}
       data-markdown="skip"
-      className="sponsor-card group mb-5 block break-inside-avoid rounded-2xl p-5"
+      className="group mb-5 block break-inside-avoid"
     >
-      <span className="flex items-center justify-between gap-3">
-        <AdLabel />
-        <span className="text-[10px] font-semibold tracking-[0.08em] text-[color:var(--link-hover)] uppercase">
-          Sponsored
-        </span>
-      </span>
-      <span className="mt-5 flex items-center gap-3.5">
-        <Img
-          src={s.icon}
-          alt=""
-          width={56}
-          height={56}
-          className="size-14 shrink-0 rounded-2xl ring-1 ring-white/15"
-        />
-        <span className="min-w-0">
-          <span className="block truncate text-lg text-foreground link-ink">{s.name}</span>
-          <span className="mt-0.5 block text-sm leading-snug">{s.tagline}</span>
-        </span>
-      </span>
-      <span className="mt-5 flex w-full items-center justify-center gap-1.5 rounded-lg bg-[color:var(--link-hover)] px-3 py-2 text-sm font-medium text-background transition group-hover:brightness-110">
-        Visit {s.name}
-        <ArrowUpRightIcon size={16} />
-      </span>
+      <div
+        className={`relative ${SPONSOR_FRAME} overflow-hidden rounded-2xl bg-card ring-1 ring-border transition group-hover:ring-foreground/25`}
+      >
+        {card ? (
+          <Img
+            src={card.src}
+            alt=""
+            width={1200}
+            height={630}
+            loading="lazy"
+            className="block h-full w-full object-cover"
+          />
+        ) : (
+          /* No preview card yet: the mark sits on the site's own ground, the way the fan draws
+           * a sponsor without a snapshot. */
+          <div className="flex h-full w-full items-center justify-center bg-muted">
+            <Img src={s.icon} alt="" width={96} height={96} className="size-24 rounded-3xl" />
+          </div>
+        )}
+        <AdLabel onImage corner="right" />
+      </div>
+      <div className="mt-3 flex items-start gap-2 px-1">
+        <div className="min-w-0 flex-1">
+          <p className="text-lg text-foreground link-ink">{s.name}</p>
+          <p className="mt-0.5 text-[12px] leading-snug">{s.tagline}</p>
+        </div>
+        <ArrowUpRightIcon className="mt-1 shrink-0 opacity-60" />
+      </div>
     </a>
   );
 }
@@ -1272,19 +1287,26 @@ function DemoRow() {
   );
 }
 
-/** The highlighted card that shows up inside the grid. */
+/** The card that shows up inside the grid: the same picture frame, Ad label and title line the
+ *  wall draws, with a grey stand-in for the sponsor's og:image. */
 function DemoCard() {
   return (
-    <div aria-hidden="true" className="w-[224px] rounded-lg bg-background p-4 ring-1 ring-border">
-      <AdLabel focusable={false} />
-      <div className="mt-4">
-        <DemoTile size={36} />
+    <div aria-hidden="true" className="w-full max-w-[300px]">
+      <div
+        className={`relative ${SPONSOR_FRAME} overflow-hidden rounded-2xl bg-background ring-1 ring-border`}
+      >
+        <div className="flex h-full w-full items-center justify-center bg-foreground/[0.06]">
+          <DemoTile size={44} />
+        </div>
+        <AdLabel onImage corner="right" focusable={false} />
       </div>
-      <p className="mt-3 text-foreground">Your product</p>
-      <p className="flex items-center gap-1 text-sm text-muted-foreground">
-        What it does
-        <ArrowUpRightIcon />
-      </p>
+      <div className="mt-3 flex items-start gap-2 px-1">
+        <div className="min-w-0 flex-1">
+          <p className="text-lg text-foreground">Your product</p>
+          <p className="mt-0.5 text-[12px] leading-snug">What it does, in one line</p>
+        </div>
+        <ArrowUpRightIcon className="mt-1 shrink-0 opacity-60" />
+      </div>
     </div>
   );
 }
@@ -1395,7 +1417,7 @@ function SponsorOverlay({
             <SponsorSlot
               n="03"
               title="In the archive"
-              copy="A highlighted card inside the grid, every ninth post. It turns up mid-scroll, where the reading already is, and it wears the same ad label as the other two."
+              copy="A card inside the grid, every ninth post, starting after the second and never in the top row. It uses your og:image as its picture, with your name and one line beneath it, and wears the same ad label as the other two."
             >
               <DemoCard />
             </SponsorSlot>
