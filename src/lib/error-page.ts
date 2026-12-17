@@ -1,3 +1,10 @@
+import alloWoff from "allo-font/fonts/webfonts/AlloVariableFriendly.woff2?url";
+
+/*
+ * The standalone 500 page is served without the React shell, so it declares Allo itself. The
+ * import is the same hashed file the page preloads: it lives under /assets and therefore still
+ * resolves when the page that failed is nested deep in the site.
+ */
 export function renderErrorPage(): string {
   return `<!doctype html>
 <html lang="en">
@@ -6,7 +13,8 @@ export function renderErrorPage(): string {
     <title>This page didn't load</title>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <style>
-      body { font: 15px/1.5 system-ui, -apple-system, sans-serif; background: #fafafa; color: #111; display: grid; place-items: center; min-height: 100vh; margin: 0; padding: 1.5rem; }
+      @font-face { font-family: "Allo"; src: url("${alloWoff}") format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; }
+      body { font: 15px/1.5 "Allo", ui-sans-serif, system-ui, sans-serif; background: #fafafa; color: #111; display: grid; place-items: center; min-height: 100vh; margin: 0; padding: 1.5rem; }
       .card { max-width: 28rem; width: 100%; text-align: center; padding: 2rem; }
       h1 { font-size: 1.25rem; margin: 0 0 0.5rem; }
       p { color: #4b5563; margin: 0 0 1.5rem; }

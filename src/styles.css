@@ -48,6 +48,9 @@
 
 @theme inline {
   --font-sans: "Allo", ui-sans-serif, system-ui, sans-serif;
+  /* One typeface for the whole site: the mono token points at Allo too, so Tailwind's preflight
+   * and any font-mono utility never slip a second face in beside it. */
+  --font-mono: "Allo", ui-sans-serif, system-ui, sans-serif;
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -139,6 +142,7 @@
   /* Scrollbars stay hidden; the fades at the edges show there is more to see. */
   html {
     scrollbar-width: none;
+    font-family: var(--font-sans);
   }
 
   html::-webkit-scrollbar {
@@ -163,9 +167,13 @@
     color: var(--color-foreground);
   }
 
-  /* Tailwind's preflight hands kbd (and code, samp, pre) the monospace stack, which left the
-   * search field's "/" as the one glyph on the site not set in Allo. */
-  kbd {
+  /* Tailwind's preflight hands code, kbd, samp and pre the monospace stack. Every one of them
+   * reads in Allo here: the search field's "/", the API manual's code blocks and the keyboard
+   * hints all use the site's own face. */
+  code,
+  kbd,
+  samp,
+  pre {
     font-family: var(--font-sans);
   }
 }
