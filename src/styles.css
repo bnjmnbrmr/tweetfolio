@@ -563,6 +563,21 @@ a[href]:is(:hover, :focus-visible) .link-ink {
 }
 
 /*
+ * A carousel's progress lines sit on top of whatever picture is showing, light or dark, so they
+ * carry their own contrast: a dark rim and a two-step shadow keep the pale track and the white
+ * fill legible on a white photo, while the fill still reads on a black one.
+ */
+.carousel-lines {
+  filter: drop-shadow(0 1px 2px oklch(0 0 0 / 70%)) drop-shadow(0 0 1px oklch(0 0 0 / 55%));
+}
+
+.carousel-line-track {
+  box-shadow:
+    0 0 0 1px oklch(0 0 0 / 35%),
+    0 1px 2px oklch(0 0 0 / 45%);
+}
+
+/*
  * A carousel's turn. The line is drawn by the browser instead of by a state update every frame,
  * so a wall of turning cards costs no work on the main thread.
  */

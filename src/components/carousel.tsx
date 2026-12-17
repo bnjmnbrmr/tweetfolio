@@ -37,9 +37,12 @@ function CarouselLines({
   running: boolean;
 }) {
   return (
-    <div className="pointer-events-none absolute inset-x-2 top-2 flex gap-1 drop-shadow-[0_1px_2px_rgba(0,0,0,0.6)]">
+    <div className="carousel-lines pointer-events-none absolute inset-x-2 top-2 flex gap-1">
       {Array.from({ length: count }, (_, index) => (
-        <span key={index} className="h-[3px] flex-1 overflow-hidden rounded-full bg-foreground/30">
+        <span
+          key={index}
+          className="carousel-line-track h-[3px] flex-1 overflow-hidden rounded-full bg-foreground/30"
+        >
           {/* The key carries whether the carousel is running: when it starts, the active line is
               mounted fresh, so it restarts from zero together with the timer instead of finishing
               early while the card was off screen. */}
