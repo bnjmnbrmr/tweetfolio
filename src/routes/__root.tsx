@@ -12,6 +12,7 @@ import { type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import alloWoff from "allo-font/fonts/webfonts/AlloVariableFriendly.woff2?url";
+import { BootLoader } from "@/components/boot-loader";
 import { ASSET_RELOAD_SCRIPT } from "@/lib/asset-reload";
 import { SITE_DESCRIPTION, SITE_JSON_LD, SITE_NAME } from "@/lib/seo";
 import { agentSearchMeta } from "@/lib/site-search";
@@ -166,6 +167,9 @@ function RootShell({ children }: { children: ReactNode }) {
         <HeadContent />
       </head>
       <body>
+        {/* Above the page from the first paint, in the server's HTML, so a fresh visit sees
+            the bird fill while the scripts and fonts arrive. */}
+        <BootLoader />
         {children}
         <Scripts />
       </body>
