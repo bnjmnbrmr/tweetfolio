@@ -127,8 +127,8 @@ function AdminPage() {
     if (failure) {
       setError(
         failure === "not-allowed"
-          ? "That GitHub account is not the owner's."
-          : "Sign in failed. Try again.",
+          ? "That GitHub account is not the owner's. Nice try, though."
+          : "Sign in failed. GitHub may just be shy — try again.",
       );
     }
     fetch("/admin/api", { credentials: "same-origin" })
@@ -313,8 +313,9 @@ function AdminPage() {
         {status === "out" ? (
           <div className="mt-8 space-y-4">
             <p className="leading-relaxed">
-              This page writes into the archive&apos;s Notion database, so it asks GitHub who you
-              are first. Only the owner&apos;s account is let in.
+              Somehow you found the back office. Nothing to read here: this page only manages the
+              archive, and GitHub checks that you are the owner before the door opens. If this is
+              not you, no harm done — the archive is out front.
             </p>
             <a href="/admin/auth" className={QUIET_BUTTON}>
               Sign in with GitHub
