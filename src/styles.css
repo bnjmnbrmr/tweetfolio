@@ -458,7 +458,7 @@ a[href]:is(:hover, :focus-visible) .link-ink {
 
 .boot-loader-fill {
   transform: translateY(66px);
-  animation: boot-fill 1.1s cubic-bezier(0.45, 0, 0.2, 1) 0.08s both;
+  animation: boot-fill 1.8s cubic-bezier(0.45, 0, 0.2, 1) 0.08s both;
 }
 
 .boot-loader-wave {

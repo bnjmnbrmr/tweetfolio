@@ -4,7 +4,7 @@ import { TWEETFOLIO_MARK_PATH } from "@/components/brand-icons";
 
 /* The shortest time the splash stays up, counted from navigation start so a slow bundle does
  * not buy an extra second, and the longest the page waits for fonts before it goes. */
-const MIN_VISIBLE_MS = 1000;
+const MIN_VISIBLE_MS = 2000;
 const MAX_WAIT_MS = 4000;
 const FADE_MS = 450;
 
