@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { SITE_AUTHOR, SITE_NAME, SITE_URL } from "@/lib/seo";
+import { SITE_AUTHOR, SITE_NAME, SITE_URL, socialMeta } from "@/lib/seo";
 import { SEARCH_DOC_PATH, SEARCH_PATH } from "@/lib/site-search";
 import {
   CORE_FACTS,
@@ -32,7 +32,7 @@ export const Route = createFileRoute("/grounding")({
       /* Its own address, not the site's: this page is the one an engine should cite, so it says
          where it lives rather than leaving that to the host the crawler arrived on. */
       { property: "og:url", content: `${SITE_URL}${GROUNDING_PATH}` },
-      { name: "twitter:card", content: "summary" },
+      ...socialMeta(),
       { name: "author", content: SITE_AUTHOR },
     ],
     links: [{ rel: "canonical", href: `${SITE_URL}${GROUNDING_PATH}` }],

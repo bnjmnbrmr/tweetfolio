@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 import { MAX_QUERY_LENGTH } from "@/lib/filters";
-import { SITE_AUTHOR, SITE_NAME, SITE_URL } from "@/lib/seo";
+import { SITE_AUTHOR, SITE_NAME, SITE_URL, socialMeta } from "@/lib/seo";
 import {
   MAX_QUERY_BODY,
   SEARCH_DOC_DESCRIPTION,
@@ -47,7 +47,7 @@ export const Route = createFileRoute("/search-api")({
       { property: "og:type", content: "article" },
       { property: "og:site_name", content: SITE_NAME },
       { property: "og:url", content: `${SITE_URL}${SEARCH_DOC_PATH}` },
-      { name: "twitter:card", content: "summary" },
+      ...socialMeta(),
       { name: "author", content: SITE_AUTHOR },
     ],
     links: [{ rel: "canonical", href: `${SITE_URL}${SEARCH_DOC_PATH}` }],

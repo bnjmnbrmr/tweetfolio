@@ -51,7 +51,7 @@ import {
 } from "@/lib/filters";
 import { placePreview, type Placement } from "@/lib/preview";
 import type { PreviewMedia } from "@/lib/preview-record";
-import { SITE_AUTHOR, SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/seo";
+import { SITE_AUTHOR, SITE_DESCRIPTION, SITE_NAME, SITE_URL, socialMeta } from "@/lib/seo";
 import signatureArt from "@/assets/signature.svg?raw";
 
 /* The markup object, not a fresh one per render: React re-applies innerHTML when the object
@@ -81,7 +81,7 @@ function headFor(archive: TweetsResult | undefined) {
          in the query string, so the canonical points at the bare root: one page, one address, no
          matter which filter a crawler happened to follow. */
       { property: "og:url", content: `${SITE_URL}/` },
-      { name: "twitter:card", content: "summary" },
+      ...socialMeta(),
       { name: "author", content: SITE_AUTHOR },
     ],
     links: [{ rel: "canonical", href: `${SITE_URL}/` }],
