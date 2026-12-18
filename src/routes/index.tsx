@@ -53,6 +53,8 @@ import {
 import { placePreview, type Placement } from "@/lib/preview";
 import type { PreviewMedia } from "@/lib/preview-record";
 import { canAutoplayClip } from "@/lib/video-autoplay";
+import { pickRoll } from "@/lib/roll";
+import { smoothScrollTo } from "@/lib/smooth-scroll";
 import { SITE_AUTHOR, SITE_DESCRIPTION, SITE_NAME, SITE_URL, socialMeta } from "@/lib/seo";
 import signatureArt from "@/assets/signature.svg?raw";
 
@@ -535,6 +537,18 @@ function ListPeek({
   );
 }
 
+/** The pill that lands on the rolled card, so the jump has a name and not just a ring. */
+function RollTag({ className = "", compact = false }: { className?: string; compact?: boolean }) {
+  return (
+    <span
+      className={`roll-tag pointer-events-none z-10 inline-flex shrink-0 items-center gap-1 rounded-full bg-foreground px-2 py-1 text-[10px] font-semibold uppercase leading-none tracking-[0.08em] text-background shadow-[0_6px_18px_-6px_rgba(0,0,0,0.85)] ${className}`}
+    >
+      <DiceIcon size={11} />
+      <span className={compact ? "hidden sm:inline" : undefined}>Random pick</span>
+    </span>
+  );
+}
+
 function Card({
   t,
   onOpen,
@@ -544,7 +558,7 @@ function Card({
   onSave,
   trending,
   hint,
-  lit = false,
+  lit = null,
 }: {
   t: Tweet;
   onOpen?: () => void;
@@ -555,14 +569,12 @@ function Card({
   onSave: () => void;
   trending: boolean;
   hint: PostHint;
-  /** The die landed here: the card wears a ring for a moment so the jump has a target. */
-  lit?: boolean;
+  /** The die picked this card: "target" while the page glides to it, "landed" once it arrives. */
+  lit?: "target" | "landed" | null;
 }) {
-  /* Drawn on the card's own box rather than beside it: the ring is offset by the page's
-   * background, so it reads as a frame around the card and not as a border on the picture. */
-  const litClass = lit
-    ? "rounded-2xl ring-2 ring-foreground/35 ring-offset-4 ring-offset-background"
-    : "";
+  /* The frame and halo are drawn on the card's own box: the ring sits off the card on the page's
+   * ground, so it reads on dark and light pictures alike, and the tag names the pick. */
+  const litClass = lit ? `roll-lit${lit === "landed" ? " roll-landed" : ""}` : "";
   // The shelf button sits on the card's own line of text, beside the author, so it never
   // covers the picture a reader came for.
   const save = (
@@ -611,6 +623,7 @@ function Card({
         data-anchor={anchor}
         className={`group relative mb-5 break-inside-avoid ${litClass}`}
       >
+        {lit === "landed" ? <RollTag className="absolute -top-3 left-3" /> : null}
         <a
           href={t.url}
           target="_blank"
@@ -656,6 +669,7 @@ function Card({
       data-anchor={anchor}
       className={`group relative mb-5 break-inside-avoid ${litClass}`}
     >
+      {lit === "landed" ? <RollTag className="absolute -top-3 left-3" /> : null}
       <a
         href={t.url}
         target="_blank"
@@ -1866,8 +1880,13 @@ function Index() {
    * storage, so the first paint must not depend on it. */
   const [fresh, setFresh] = useState<{ at: string; posts: Tweet[]; isNew: boolean } | null>(null);
   const [stripHidden, setStripHidden] = useState(false);
-  /* The post the die picked, lit for a moment after the jump. */
-  const [lit, setLit] = useState<string | null>(null);
+  /* The post the die picked; a fresh object on every roll restarts the landing even when the
+   * die lands on the same card twice. */
+  const [lit, setLit] = useState<{ id: string } | null>(null);
+  /* The pick is on screen and its spotlight has landed; the tag pops in and the timer starts. */
+  const [landed, setLanded] = useState(false);
+  /* The die is tumbling and the page is gliding towards the pick. */
+  const rolling = lit !== null && !landed;
 
   useEffect(() => {
     const query = window.matchMedia("(max-width: 639px)");
@@ -1914,6 +1933,7 @@ function Index() {
     setPreview(null);
     setPeek(null);
     setShown(PAGE_SIZE);
+    setLit(null);
   }, [query, tag, cat, view, author, sort]);
 
   // resetScroll stays off: changing a filter, the view or the query is not navigation,
@@ -2130,31 +2150,51 @@ function Index() {
 
   const visible = list.slice(0, shown);
 
-  /* The die picks from what is on screen, not from the whole archive, so a filtered wall rolls
-   * within its own view. The page grows to the card first, then the card is scrolled to and lit
-   * by the effect below. The address takes the anchor, so a rolled post can be shared. */
+  /* The die picks from the filtered wall, not just the first page: the wall grows to include
+   * the pick first, then the effect below glides to it and lights it. The address takes the
+   * anchor, so a rolled post can be shared. */
   const roll = () => {
-    if (list.length === 0) return;
-    const at = Math.floor(Math.random() * list.length);
-    const pick = list[at];
-    if (!pick) return;
-    setShown((count) => Math.max(count, at + 1));
-    setLit(pick.id);
+    if (list.length === 0 || rolling) return;
+    const picked = pickRoll(list, lit?.id, Math.random);
+    if (!picked) return;
+    const { pick, index } = picked;
+    /* Load the pick plus one page below it, so the wall does not grow again while the eye
+     * travels: in a two-column wall, more cards can rebalance the columns and move the pick
+     * out from under the glide. */
+    setShown((count) => Math.max(count, Math.min(list.length, index + PAGE_SIZE)));
+    setLanded(false);
+    setLit({ id: pick.id });
     window.history.replaceState(null, "", `#post-${pick.id}`);
     track("roll", { id: pick.id });
   };
 
-  /* A gentle motion for most readers and none for those who asked for less: either way the ring
-   * is what points at the card, and the timer clears it in both cases. */
+  /* A gentle glide for most readers and none for those who asked for less. The card stays lit
+   * after the page lands, so the ring, the pulse and the tag are seen on arrival, not off
+   * screen; the timer clears them once the eye has had its moment. */
   useEffect(() => {
     if (!lit) return;
-    const card = document.getElementById(`post-${lit}`);
-    if (!card) return;
+    const card = document.getElementById(`post-${lit.id}`);
+    if (!card) {
+      setLit(null);
+      return;
+    }
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    card.scrollIntoView({ block: "center", behavior: reduce ? "auto" : "smooth" });
     card.querySelector<HTMLAnchorElement>("a")?.focus({ preventScroll: true });
-    const timer = window.setTimeout(() => setLit(null), reduce ? 2000 : 2800);
-    return () => window.clearTimeout(timer);
+    let cancelled = false;
+    let timer: number | undefined;
+
+    const land = () => {
+      if (cancelled) return;
+      setLanded(true);
+      timer = window.setTimeout(() => setLit(null), reduce ? 2200 : 4600);
+    };
+
+    const stop = smoothScrollTo(card, { reduce, onDone: land });
+    return () => {
+      cancelled = true;
+      stop();
+      if (timer !== undefined) window.clearTimeout(timer);
+    };
   }, [lit]);
 
   /* A search answer links to `/?q=…#post-<id>`, and the wall draws one page at a time, so the
@@ -2196,7 +2236,7 @@ function Index() {
         onSave={() => savePost(t.id)}
         trending={trending.has(t.id)}
         hint={hint}
-        lit={lit === t.id}
+        lit={lit?.id === t.id ? (landed ? "landed" : "target") : null}
       />
     );
     const s = sponsors[Math.floor(i / 9) % sponsors.length];
@@ -2442,11 +2482,16 @@ function Index() {
                 type="button"
                 onClick={roll}
                 disabled={list.length === 0}
-                aria-label="Roll the dice — jump to a random post"
+                aria-busy={rolling}
+                aria-label={rolling ? "Rolling the dice…" : "Roll the dice — jump to a random post"}
                 title="Roll the dice"
-                className="grid size-10 shrink-0 place-items-center self-center rounded-lg bg-muted text-muted-foreground transition hover:text-foreground disabled:cursor-default disabled:text-muted-foreground/60"
+                className={`grid size-10 shrink-0 place-items-center self-center rounded-lg transition enabled:active:scale-90 ${
+                  rolling
+                    ? "bg-foreground text-background"
+                    : "bg-muted text-muted-foreground hover:text-foreground"
+                } disabled:cursor-default disabled:text-muted-foreground/60`}
               >
-                <DiceIcon size={18} />
+                <DiceIcon size={18} className={rolling ? "dice-rolling" : undefined} />
               </button>
             </div>
             {catList.length > 0 && (
@@ -2551,12 +2596,14 @@ function Index() {
               <ul className="mt-8">
                 {visible.map((t) => {
                   const canPreview = !t.degraded && t.media !== null;
+                  const rowLit = lit?.id === t.id;
+                  const rowLanded = rowLit && landed;
                   return (
                     <li
                       key={t.id}
                       id={`post-${t.id}`}
                       className={`relative rounded-lg transition hover:bg-card/60 ${
-                        lit === t.id ? "bg-card ring-1 ring-foreground/30" : ""
+                        rowLit ? `roll-lit-row${rowLanded ? " roll-landed" : ""}` : ""
                       }`}
                       onMouseEnter={
                         canPreview && !compact
@@ -2608,6 +2655,7 @@ function Index() {
                         className="absolute inset-0 rounded-lg focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-hidden"
                       />
                       <div className="pointer-events-none relative flex items-center gap-2 px-3 py-3.5">
+                        {rowLanded ? <RollTag compact /> : null}
                         {t.degraded || !t.authorName ? (
                           <span className="max-w-[45%] shrink-0 truncate text-[17px] text-foreground">
                             Preview unavailable
