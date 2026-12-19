@@ -74,7 +74,27 @@ type EntryScan = {
 
 type EntryRemoval = EntryScan & { commits: number };
 
+/** What the small-copy scan found: posts whose pictures still lack a 1200px copy. */
+type SmallScan = {
+  posts: { id: string; pageId: string; link: string; photos: number }[];
+  photos: number;
+  entries: number;
+};
+
+/** What making the small copies of one post did. */
+type SmallResult = {
+  id: string;
+  link: string;
+  made: number;
+  reused: number;
+  skipped: number;
+  failed: { picture: number; reason: string }[];
+  commits: number;
+  updated: boolean;
+};
+
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
+const smallCopies = (count: number) => `${count} small ${count === 1 ? "copy" : "copies"}`;
 
 function removalLabel(entry: EntryScan): string {
   if (entry.pageId && entry.folder) return "Delete row and media";
@@ -105,13 +125,31 @@ function AdminPage() {
   const [status, setStatus] = useState<Status>("checking");
   const [link, setLink] = useState("");
   const [busy, setBusy] = useState<
-    "add" | "scan" | "clean" | "find" | "delete" | "category" | "tag" | null
+    | "add"
+    | "scan"
+    | "clean"
+    | "find"
+    | "delete"
+    | "category"
+    | "tag"
+    | "small-scan"
+    | "small-run"
+    | null
   >(null);
   const [published, setPublished] = useState<Published | null>(null);
   const [cleanup, setCleanup] = useState<Cleanup | null>(null);
   const [deleteLink, setDeleteLink] = useState("");
   const [entry, setEntry] = useState<EntryScan | null>(null);
   const [removed, setRemoved] = useState<EntryRemoval | null>(null);
+  const [smallScan, setSmallScan] = useState<SmallScan | null>(null);
+  const [smallProgress, setSmallProgress] = useState<{
+    done: number;
+    total: number;
+    made: number;
+    failed: number;
+  } | null>(null);
+  const [smallSummary, setSmallSummary] = useState<string | null>(null);
+  const [smallProblems, setSmallProblems] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   /* The options the data source offers, read with the session check: the form can only pick a
    * category or tag Notion already knows, because a select cannot be set to a value it lacks. */
@@ -231,6 +269,90 @@ function AdminPage() {
     } finally {
       setBusy(null);
     }
+  }
+
+  async function scanSmall() {
+    setBusy("small-scan");
+    setError(null);
+    setSmallScan(null);
+    setSmallSummary(null);
+    setSmallProblems([]);
+    try {
+      const data = await send({ action: "small-scan" });
+      setSmallScan(data["small"] as SmallScan);
+    } catch (problem) {
+      setError(problem instanceof Error ? problem.message : String(problem));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function runSmall() {
+    if (!smallScan || smallScan.posts.length === 0) return;
+    setBusy("small-run");
+    setError(null);
+    setSmallSummary(null);
+    setSmallProblems([]);
+    const total = smallScan.posts.length;
+    let made = 0;
+    let reused = 0;
+    let skipped = 0;
+    let commits = 0;
+    let updated = 0;
+    let failedPictures = 0;
+    let failedPosts = 0;
+    const problems: string[] = [];
+    setSmallProgress({ done: 0, total, made: 0, failed: 0 });
+    try {
+      for (const [index, post] of smallScan.posts.entries()) {
+        try {
+          const data = await send({ action: "small-run", id: post.id, pageId: post.pageId });
+          const result = data["small"] as SmallResult;
+          made += result.made;
+          reused += result.reused;
+          skipped += result.skipped;
+          commits += result.commits;
+          if (result.updated) updated += 1;
+          for (const failure of result.failed) {
+            failedPictures += 1;
+            problems.push(`${post.link} · picture ${failure.picture}: ${failure.reason}`);
+          }
+        } catch (problem) {
+          failedPosts += 1;
+          problems.push(
+            `${post.link}: ${problem instanceof Error ? problem.message : String(problem)}`,
+          );
+        }
+        setSmallProgress({
+          done: index + 1,
+          total,
+          made,
+          failed: failedPictures + failedPosts,
+        });
+      }
+    } finally {
+      setBusy(null);
+      setSmallProgress(null);
+    }
+    setSmallScan(null);
+    setSmallSummary(
+      [
+        `Made ${smallCopies(made)} for ${updated} of ${total} ${total === 1 ? "post" : "posts"} in ${plural(commits, "commit")}.`,
+        reused > 0
+          ? `${plural(reused, "file")} already in the repository ${reused === 1 ? "was" : "were"} reused.`
+          : "",
+        skipped > 0
+          ? `${plural(skipped, "picture")} ${skipped === 1 ? "was" : "were"} already small enough.`
+          : "",
+        problems.length > 0 ? `${plural(problems.length, "problem")}:` : "",
+      ]
+        .filter(Boolean)
+        .join(" "),
+    );
+    setSmallProblems([
+      ...problems.slice(0, 10),
+      ...(problems.length > 10 ? [`…and ${problems.length - 10} more.`] : []),
+    ]);
   }
 
   async function findEntry(event: FormEvent) {
@@ -607,6 +729,70 @@ function AdminPage() {
                       {cleanup.leftovers.length > 20 ? (
                         <li>…and {cleanup.leftovers.length - 20} more</li>
                       ) : null}
+                    </ul>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+
+            <div className="mt-12 border-t border-border/70 pt-5">
+              <h2 className="text-lg font-medium text-foreground">Small copies</h2>
+              <p className="mt-2 leading-relaxed">
+                Posts published before the 1200px copy existed load only their full-size picture on
+                a phone. Scanning reads Notion and changes nothing. Making the copies asks
+                Cloudflare Images for each missing 1200px picture, commits the files to the
+                repository and writes them into the row&apos;s Preview text.
+              </p>
+              <div className="mt-4 flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={scanSmall}
+                  disabled={busy !== null}
+                  className={QUIET_BUTTON}
+                >
+                  {busy === "small-scan" ? "Scanning…" : "Scan small copies"}
+                </button>
+                {smallScan && smallScan.photos > 0 ? (
+                  <button
+                    type="button"
+                    onClick={runSmall}
+                    disabled={busy !== null}
+                    className={BUTTON}
+                  >
+                    {busy === "small-run"
+                      ? "Making copies…"
+                      : `Make ${smallCopies(smallScan.photos)}`}
+                  </button>
+                ) : null}
+              </div>
+              {smallScan ? (
+                <p className="mt-3 text-sm">
+                  {smallScan.photos === 0
+                    ? smallScan.entries === 0
+                      ? "No posts found in Notion."
+                      : smallScan.entries === 1
+                        ? "The one entry already has its small copies."
+                        : `All ${smallScan.entries} entries already have their small copies.`
+                    : `${plural(smallScan.posts.length, "post")} with ${plural(smallScan.photos, "picture")} ${smallScan.posts.length === 1 ? "has" : "have"} no small copy yet.`}
+                </p>
+              ) : null}
+              {smallProgress ? (
+                <p className="mt-3 text-sm" role="status">
+                  Making small copies… {smallProgress.done} of {smallProgress.total} posts
+                  {smallProgress.made > 0 ? ` · ${plural(smallProgress.made, "new file")}` : ""}
+                  {smallProgress.failed > 0 ? ` · ${plural(smallProgress.failed, "problem")}` : ""}
+                </p>
+              ) : null}
+              {smallSummary ? (
+                <div className="mt-3 text-sm">
+                  <p>{smallSummary}</p>
+                  {smallProblems.length > 0 ? (
+                    <ul className="mt-2 space-y-1">
+                      {smallProblems.map((problem, index) => (
+                        <li key={index} className="break-words">
+                          {problem}
+                        </li>
+                      ))}
                     </ul>
                   ) : null}
                 </div>

@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { authorSlug, mediaFile, mediaFolder } from "@/lib/media-path";
+import {
+  authorSlug,
+  mediaCdnUrl,
+  mediaFingerprint,
+  mediaFile,
+  mediaFolder,
+  mediaPathFromUrl,
+} from "@/lib/media-path";
 
 describe("authorSlug", () => {
   it("lower-cases the handle, since the path is also a URL", () => {
@@ -60,5 +67,43 @@ describe("mediaFile", () => {
     expect(mediaFile(folder, "poster", "aaaa1111", "jpg")).toBe(
       "media/studio/111/poster-aaaa1111.jpg",
     );
+  });
+});
+
+describe("mediaPathFromUrl", () => {
+  it("reads the repository path out of our own CDN address", () => {
+    expect(mediaPathFromUrl(mediaCdnUrl("media/studio/111/1-photo-9f2c1a4b.webp"))).toBe(
+      "media/studio/111/1-photo-9f2c1a4b.webp",
+    );
+    expect(mediaPathFromUrl(`${mediaCdnUrl("media/studio/111/a.webp")}?v=2`)).toBe(
+      "media/studio/111/a.webp",
+    );
+  });
+
+  it("refuses other hosts, other folders, and paths that try to walk out", () => {
+    expect(mediaPathFromUrl("https://pbs.twimg.com/media/a.jpg")).toBeNull();
+    expect(
+      mediaPathFromUrl("https://cdn.jsdelivr.net/gh/other/repo@main/media/studio/111/a.webp"),
+    ).toBeNull();
+    expect(mediaPathFromUrl(mediaCdnUrl("public/a.webp"))).toBeNull();
+    expect(mediaPathFromUrl(mediaCdnUrl("media/studio/../../etc/passwd"))).toBeNull();
+    expect(mediaPathFromUrl(mediaCdnUrl("media/studio/111"))).toBeNull();
+  });
+});
+
+describe("mediaFingerprint", () => {
+  it("names the same bytes with the same eight hex characters, and ignores bytes past 64 KiB", async () => {
+    const bytes = new Uint8Array([1, 2, 3, 4]);
+    const first = await mediaFingerprint(bytes);
+    expect(first).toMatch(/^[0-9a-f]{8}$/);
+    expect(await mediaFingerprint(bytes)).toBe(first);
+    expect(await mediaFingerprint(new Uint8Array([1, 2, 3, 5]))).not.toBe(first);
+
+    const long = new Uint8Array(70_000);
+    long.set([7, 7, 7, 7], 0);
+    const tail = new Uint8Array(70_000);
+    tail.set([7, 7, 7, 7], 0);
+    tail[69_999] = 9;
+    expect(await mediaFingerprint(long)).toBe(await mediaFingerprint(tail));
   });
 });

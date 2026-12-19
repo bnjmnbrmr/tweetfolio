@@ -10,6 +10,7 @@ import {
 } from "@/lib/cleanup.server";
 import { statusId } from "@/lib/tweet-link";
 import { addOption, dataSource, publish } from "@/lib/publish.server";
+import { fillSmallCopies, scanSmallCopies } from "@/lib/small-copies.server";
 
 /**
  * The admin page's only door: it says whether the visitor is signed in, publishes one pasted
@@ -74,6 +75,8 @@ export const Route = createFileRoute("/admin/api")({
           tags?: unknown;
           kind?: unknown;
           name?: unknown;
+          id?: unknown;
+          pageId?: unknown;
         };
         try {
           body = (await request.json()) as typeof body;
@@ -109,6 +112,33 @@ export const Route = createFileRoute("/admin/api")({
           if (body.action === "cleanup") {
             return Response.json(
               { cleanup: await removeLeftovers() },
+              { headers: { "cache-control": "no-store" } },
+            );
+          }
+
+          // Small copies for older posts: the scan only reads Notion; the run handles one post per
+          // request, so the page can show progress and each request stays under the host's limits.
+          if (body.action === "small-scan") {
+            return Response.json(
+              { small: await scanSmallCopies() },
+              { headers: { "cache-control": "no-store" } },
+            );
+          }
+
+          if (body.action === "small-run") {
+            if (
+              typeof body.id !== "string" ||
+              !/^\d{1,25}$/.test(body.id) ||
+              typeof body.pageId !== "string" ||
+              body.pageId === ""
+            ) {
+              return Response.json(
+                { error: "Say which post row to fill." },
+                { status: 400, headers: { "cache-control": "no-store" } },
+              );
+            }
+            return Response.json(
+              { small: await fillSmallCopies({ id: body.id, pageId: body.pageId }) },
               { headers: { "cache-control": "no-store" } },
             );
           }

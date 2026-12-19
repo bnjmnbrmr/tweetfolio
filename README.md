@@ -179,6 +179,16 @@ A post's media is resolved **once**, when it is published from `/admin` — neve
    **8 MB** when a post is too large for a single push.
 6. jsDelivr serves the committed files, and their URLs are written into the row's `Preview` column.
 
+Pictures published before the small copy existed are filled in from `/admin` → **Small copies** (or
+once from the terminal with `bun run backfill:small`, described below). A scan reads Notion and
+names the posts whose pictures still lack one; making the copies reads each hosted main file from
+raw GitHub, asks Cloudflare Images for the 1200px WebP (no request goes to X), commits it beside
+the photo as `small-…`/`1-small-…` with the same position prefix, and patches the row's `Preview`
+text in place. A picture whose stored width is already 1200px or less needs no second file and is
+left out of the scan; a copy that would not be smaller than its main file is skipped; a failed
+picture is reported and left for the next run, and a small file already in the repository is
+reused rather than committed twice.
+
 The repository has to stay **public**, or jsDelivr cannot serve `media/`. Free-plan Images includes
 5,000 unique transformations a month, then $0.50 per 1,000; the pipeline always asks for the same
 two widths and the same quality, so re-publishing a post is not billed again.
@@ -276,6 +286,29 @@ changing that line and nothing else.
 
 A row that predates `/admin` and has no stored card renders as “Preview unavailable” rather than
 disappearing; publishing it again refreshes the row and fills the card.
+
+### Small copies
+
+**Scan small copies** reads Notion and lists the posts with pictures that have no 1200px copy yet;
+**Make N small copies** then fills them one post per request, so the page can show progress and no
+request exceeds the host's limits. Pictures whose stored width is already 1200px or less are left
+out of the scan — the pipeline never enlarges a picture, so their main file is already the small
+one (the 4:3 size that stands in for an unknown width is not treated as a real width). For each
+remaining picture the action reads the hosted main file (raw GitHub first, jsDelivr as fallback),
+asks Cloudflare Images for the 1200px WebP through whichever route the deployment uses (the
+`IMAGES` binding or `cf.image` on the fetch), checks that the answer really is a WebP no wider than
+1200px, commits it to the repository with the fingerprint in its name, and only then patches the
+row's `Preview` text; the stored archive is dropped afterwards (`src/lib/small-copies.server.ts`).
+An answer that came back with the full width, or something that is not WebP, is reported as a
+problem instead of being stored; a copy that is not smaller than its main file is skipped and
+counted in the summary. A record that would exceed Notion's 1,900-character limit stops that post
+before any file is committed.
+
+The same job runs once from a terminal with `bun run backfill:small` (`scripts/backfill-small.ts`,
+using Bun's built-in `Bun.Image`), for when the admin page is not at hand. It needs
+`NOTION_API_KEY` and `GITHUB_TOKEN` in the environment; `NOTION_DATA_SOURCE_ID` is read from
+`wrangler.toml` when it is not set. A failed picture or post is listed at the end and the command
+exits non-zero — run it again to retry, and files already committed are reused.
 
 ### Leftovers
 
@@ -458,6 +491,7 @@ bun run dev        # http://localhost:5173 — pass --port to change it
 | `bun run lint` | ESLint |
 | `bun run format` | Prettier over the repository |
 | `bun run sponsors:cards` | Snapshots each sponsor's `og:image` into `public/sponsors` |
+| `bun run backfill:small` | Adds missing 1200px copies to older posts (needs Notion and GitHub keys) |
 
 ---
 
@@ -504,7 +538,7 @@ src/
   assets/          signature, portraits
 public/            favicon, sponsor cards, project tiles
 server/            Cloudflare bindings plugin for the Nitro entry
-scripts/           one-off generators (sponsor cards)
+scripts/           one-off scripts (sponsor cards, small-copy backfill)
 ```
 
 ---

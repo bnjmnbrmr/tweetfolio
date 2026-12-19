@@ -31,7 +31,7 @@
 import { filesOfPost } from "./cleanup.server";
 import { encodeImage, fetchEncodedImage, imagesBinding, type Encoded } from "./compress.server";
 import { commitMedia, filesUnder, removePaths, type MediaBlob } from "./github-commit.server";
-import { MEDIA_ROOT, mediaFile, mediaFolder } from "./media-path";
+import { MEDIA_ROOT, mediaCdnUrl, mediaFile, mediaFingerprint, mediaFolder } from "./media-path";
 import { IMAGE_SMALL_WIDTH } from "./responsive";
 // The wall is a cached copy of Notion; publishing has to invalidate it or the new card waits.
 import { forgetArchive, rowFromPage } from "./tweets.server";
@@ -43,9 +43,6 @@ import { statusId } from "./tweet-link";
 const FX = "https://api.fxtwitter.com/status/";
 /** What the preview endpoint sees as the caller. It answers 401 to a request without a name. */
 const USER_AGENT = "tweetfolio/1.0 (+https://tweetfolio.fyi)";
-const REPO = "thisisbremlo/tweetfolio";
-const BRANCH = "main";
-const CDN = "https://cdn.jsdelivr.net/gh";
 const MAX_BYTES = 20 * 1024 * 1024;
 const TIMEOUT_MS = 60_000;
 
@@ -300,8 +297,6 @@ export async function addOption(
   return { options: [...options, plan.name], option: plan.name, created: true };
 }
 
-const cdnUrl = (path: string) => `${CDN}/${REPO}@${BRANCH}/${path}`;
-
 /**
  * The parent a new row is created under.
  *
@@ -380,15 +375,10 @@ export async function resolvePreview(
     role: "photo" | "video" | "poster" | "small",
     position?: number,
   ) => {
-    const fingerprint = [
-      ...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes.slice(0, 65536))),
-    ]
-      .slice(0, 4)
-      .map((byte) => byte.toString(16).padStart(2, "0"))
-      .join("");
+    const fingerprint = await mediaFingerprint(bytes);
     const path = mediaFile(folder, role, fingerprint, extension, position);
     files.push({ path, bytes });
-    return cdnUrl(path);
+    return mediaCdnUrl(path);
   };
 
   for (const [index, item] of preview.items.entries()) {
@@ -465,7 +455,7 @@ function smallTrimmed(preview: Preview): Preview {
   };
 }
 
-function richTextProperty(content: string): Record<string, unknown> {
+export function richTextProperty(content: string): Record<string, unknown> {
   return { rich_text: [{ type: "text", text: { content } }] };
 }
 

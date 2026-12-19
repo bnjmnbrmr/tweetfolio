@@ -23,6 +23,45 @@
 
 export const MEDIA_ROOT = "media";
 
+/** The repository and branch that hold `media/`, and the two ways to read a file: jsDelivr for
+ *  the site, raw GitHub for a server that needs the bytes themselves. */
+export const MEDIA_REPO = "thisisbremlo/tweetfolio";
+export const MEDIA_BRANCH = "main";
+export const MEDIA_CDN_BASE = `https://cdn.jsdelivr.net/gh/${MEDIA_REPO}@${MEDIA_BRANCH}`;
+export const MEDIA_RAW_BASE = `https://raw.githubusercontent.com/${MEDIA_REPO}/${MEDIA_BRANCH}`;
+
+export const mediaCdnUrl = (path: string) => `${MEDIA_CDN_BASE}/${path}`;
+export const mediaRawUrl = (path: string) => `${MEDIA_RAW_BASE}/${path}`;
+
+/**
+ * The repository path behind one of our media URLs, or null for any other address. A query or a
+ * fragment is ignored; a path that is not under `media/` or tries to walk out of it is refused,
+ * because the backfill builds new file names from what this returns.
+ */
+export function mediaPathFromUrl(url: string): string | null {
+  const prefix = `${MEDIA_CDN_BASE}/`;
+  if (!url.startsWith(prefix)) return null;
+  const path = url.slice(prefix.length).split(/[?#]/)[0] ?? "";
+  if (!path.startsWith(`${MEDIA_ROOT}/`)) return null;
+  const parts = path.split("/");
+  if (parts.length < 4) return null;
+  if (parts.some((part) => part === "" || part === "." || part === "..")) return null;
+  return path;
+}
+
+/**
+ * The short fingerprint a hosted file's name carries: the first four bytes of the SHA-256 of the
+ * file's first 64 KiB, in hex. The same bytes always name the same file, so a retry finds the
+ * file it already committed instead of adding a second copy.
+ */
+export async function mediaFingerprint(bytes: Uint8Array): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", bytes.slice(0, 65536));
+  return [...new Uint8Array(digest)]
+    .slice(0, 4)
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+}
+
 /** A handle as a directory name: lower case, nothing a filesystem or a URL would argue with. */
 export function authorSlug(handle: string): string {
   const slug = handle

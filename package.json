@@ -13,7 +13,8 @@
     "format": "prettier --write .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "sponsors:cards": "bun scripts/sponsors-cards.ts"
+    "sponsors:cards": "bun scripts/sponsors-cards.ts",
+    "backfill:small": "bun scripts/backfill-small.ts"
   },
   "overrides": {
     "rolldown": "1.2.1",
