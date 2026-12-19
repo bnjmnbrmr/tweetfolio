@@ -132,6 +132,13 @@ describe("rowFromPage", () => {
     expect(rowFromPage(page({ Link: link, Published: box(true) }))?.featured).toBe(false);
   });
 
+  it("reads the no-text tick so the text scan can skip a post without words", () => {
+    expect(rowFromPage(page({ Link: link, "No text on X": box(true) }))?.noText).toBe(true);
+    expect(rowFromPage(page({ Link: link, "No text": box(true) }))?.noText).toBe(true);
+    expect(rowFromPage(page({ Link: link, Published: box(true) }))?.noText).toBe(false);
+    expect(rowFromPage(page({ Link: link, Content: rich("Words") }))?.noText).toBe(false);
+  });
+
   it("reads the curator's date, whatever the property is called", () => {
     const dated = { type: "date", date: { start: "2024-05-01" } };
     expect(rowFromPage(page({ Link: link, Added: dated }))?.date).toBe("2024-05-01");

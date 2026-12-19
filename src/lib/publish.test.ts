@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { forgetDataSource } from "@/lib/notion-source.server";
 import {
   ensureContentProperty,
+  ensureNoTextProperty,
   existingPages,
   fetchPost,
   pageParent,
@@ -117,6 +118,19 @@ describe("rowProperties", () => {
     const properties = row();
     expect(properties["Category"]).toBeUndefined();
     expect(properties["Tags"]).toBeUndefined();
+  });
+
+  it("ticks the no-text checkbox for a post without words and clears it when words exist", () => {
+    const withColumn = { ...source, noText: "No text on X" };
+    expect(row({ source: withColumn, text: "   " })["No text on X"]).toEqual({ checkbox: true });
+    expect(row({ source: withColumn, text: "Words" })["No text on X"]).toEqual({
+      checkbox: false,
+    });
+    expect(row()["No text on X"]).toBeUndefined();
+  });
+
+  it("clears the content column for a post without words instead of writing an empty text item", () => {
+    expect(row({ text: "   " })["Content"]).toEqual({ rich_text: [] });
   });
 
   it("writes the picked category and tags", () => {
@@ -355,7 +369,12 @@ describe("publish", () => {
     forgetDataSource();
   };
 
-  function stubPublish(options: { pages: unknown[]; tree?: string[]; schema?: unknown }) {
+  function stubPublish(options: {
+    pages: unknown[];
+    tree?: string[];
+    schema?: unknown;
+    tweet?: unknown;
+  }) {
     const calls: { method: string; url: string; body: Record<string, unknown> | null }[] = [];
     const json = (value: unknown) =>
       new Response(JSON.stringify(value), {
@@ -381,7 +400,8 @@ describe("publish", () => {
         if (url.startsWith("https://api.notion.com/v1/pages/")) {
           return json({ id: url.split("/").at(-1) });
         }
-        if (url.startsWith("https://api.fxtwitter.com/status/")) return json({ tweet });
+        if (url.startsWith("https://api.fxtwitter.com/status/"))
+          return json({ tweet: options.tweet ?? tweet });
         if (url.startsWith("https://pbs.twimg.com/")) {
           const width = (init as { cf?: { image?: { width?: number } } } | undefined)?.cf?.image
             ?.width;
@@ -526,6 +546,74 @@ describe("publish", () => {
       rich_text: [{ type: "text", text: { content: "A quiet onboarding flow" } }],
     });
   });
+
+  it("ticks a picture-only post as having no text, adding the checkbox column when missing", async () => {
+    env();
+    const { Content: _content, ...withoutContent } = schema.properties;
+    const calls = stubPublish({
+      pages: [],
+      schema: { ...schema, properties: withoutContent },
+      tweet: { ...tweet, text: "" },
+    });
+
+    await publish("https://x.com/studio/status/888");
+
+    const schemaPatch = calls.find(
+      (call) =>
+        call.method === "PATCH" &&
+        call.url === `https://api.notion.com/v1/data_sources/${SOURCE_ID}`,
+    );
+    expect(schemaPatch?.body).toEqual({ properties: { "No text on X": { checkbox: {} } } });
+    const created = calls.find(
+      (call) => call.method === "POST" && call.url === "https://api.notion.com/v1/pages",
+    );
+    const properties = created?.body?.["properties"] as Record<string, unknown>;
+    expect(properties["No text on X"]).toEqual({ checkbox: true });
+    expect(properties["Content"]).toBeUndefined();
+  });
+
+  it("ticks the no-text checkbox and clears Content when a refreshed post has no words", async () => {
+    env();
+    const calls = stubPublish({
+      pages: [page("page-old", "https://x.com/studio/status/777", "2026-01-02")],
+      schema: {
+        ...schema,
+        properties: { ...schema.properties, "No text on X": { type: "checkbox" } },
+      },
+      tweet: { ...tweet, text: "   " },
+    });
+
+    await publish("https://x.com/studio/status/777");
+
+    const patch = calls.find(
+      (call) => call.method === "PATCH" && call.url.endsWith("/pages/page-old"),
+    );
+    const properties = patch?.body?.["properties"] as Record<string, unknown>;
+    expect(properties["Content"]).toEqual({ rich_text: [] });
+    expect(properties["No text on X"]).toEqual({ checkbox: true });
+  });
+
+  it("clears the no-text tick when a refreshed post has words", async () => {
+    env();
+    const calls = stubPublish({
+      pages: [page("page-old", "https://x.com/studio/status/777", "2026-01-02")],
+      schema: {
+        ...schema,
+        properties: { ...schema.properties, "No text on X": { type: "checkbox" } },
+      },
+    });
+
+    await publish("https://x.com/studio/status/777");
+
+    const patch = calls.find(
+      (call) => call.method === "PATCH" && call.url.endsWith("/pages/page-old"),
+    );
+    const properties = patch?.body?.["properties"] as Record<string, unknown>;
+    expect(properties["No text on X"]).toEqual({ checkbox: false });
+    expect(properties["Content"]).toEqual({
+      rich_text: [{ type: "text", text: { content: "A quiet onboarding flow" } }],
+    });
+  });
 });
 
 describe("ensureContentProperty", () => {
@@ -587,5 +675,69 @@ describe("ensureContentProperty", () => {
       vi.fn(async () => new Response("restricted", { status: 403 })),
     );
     await expect(ensureContentProperty(source)).rejects.toThrow(/Content column.*403.*Content/);
+  });
+});
+
+describe("ensureNoTextProperty", () => {
+  const SOURCE_ID = "2f26ee68-df30-4251-aad4-8ddc420cba3d";
+  const source: DataSource = {
+    id: SOURCE_ID,
+    title: "Name",
+    link: "Link",
+    preview: "Preview",
+    options: { categories: [], tags: [] },
+  };
+  const json = (value: unknown) =>
+    new Response(JSON.stringify(value), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it("keeps an existing no-text checkbox column, whatever its name", async () => {
+    vi.stubEnv("NOTION_API_KEY", "test-notion");
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    await expect(ensureNoTextProperty({ ...source, noText: "No text" })).resolves.toBe("No text");
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("adds a No text on X checkbox column when the data source has none", async () => {
+    vi.stubEnv("NOTION_API_KEY", "test-notion");
+    const calls: { method: string; url: string; body: unknown }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+        calls.push({
+          method: init?.method ?? "GET",
+          url: String(input),
+          body: typeof init?.body === "string" ? JSON.parse(init.body) : null,
+        });
+        return json({ id: SOURCE_ID });
+      }),
+    );
+    await expect(ensureNoTextProperty(source)).resolves.toBe("No text on X");
+    expect(calls).toEqual([
+      {
+        method: "PATCH",
+        url: `https://api.notion.com/v1/data_sources/${SOURCE_ID}`,
+        body: { properties: { "No text on X": { checkbox: {} } } },
+      },
+    ]);
+  });
+
+  it("says how to fix it when Notion refuses to add the checkbox", async () => {
+    vi.stubEnv("NOTION_API_KEY", "test-notion");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("restricted", { status: 403 })),
+    );
+    await expect(ensureNoTextProperty(source)).rejects.toThrow(
+      /"No text on X" checkbox.*403.*"No text on X"/,
+    );
   });
 });

@@ -35,7 +35,7 @@ import { MEDIA_ROOT, mediaCdnUrl, mediaFile, mediaFingerprint, mediaFolder } fro
 import { IMAGE_SMALL_WIDTH } from "./responsive";
 // The wall is a cached copy of Notion; publishing has to invalidate it or the new card waits.
 import { forgetArchive, rowFromPage } from "./tweets.server";
-import { CONTENT_PROP_RE, PREVIEW_PROP_RE } from "./notion-props";
+import { CONTENT_PROP_RE, NO_TEXT_PROP_RE, PREVIEW_PROP_RE } from "./notion-props";
 import { dataSourceId, NOTION, NOTION_VERSION } from "./notion-source.server";
 import { previewFromTweet, serializePreview, type Preview } from "./preview-record";
 import { statusId } from "./tweet-link";
@@ -181,6 +181,8 @@ export type DataSource = {
   preview?: string | undefined;
   /** A content/text/post column, when the database has one: where the post's words are kept. */
   content?: string | undefined;
+  /** A checkbox column, when the database has one: ticked for a post that has no words on X. */
+  noText?: string | undefined;
   category?: string | undefined;
   tags?: string | undefined;
   /** The "Added date" column, preferred by name; any date column otherwise. */
@@ -215,12 +217,16 @@ export async function dataSource(): Promise<DataSource> {
       CONTENT_PROP_RE.test(key.trim()) &&
       !PREVIEW_PROP_RE.test(key.trim()),
   )?.[0];
+  const noText = Object.entries(properties).find(
+    ([key, value]) => value.type === "checkbox" && NO_TEXT_PROP_RE.test(key.trim()),
+  )?.[0];
   const source: DataSource = {
     id,
     title: ofType("title"),
     link: ofType("url"),
     preview: named,
     content,
+    noText,
     category,
     tags,
     // "Added date" when the database names it that; the first date column otherwise.
@@ -246,27 +252,68 @@ export async function dataSource(): Promise<DataSource> {
 export const CONTENT_COLUMN_NAME = "Content";
 
 /**
+ * Adds one property to the data source schema when the column is missing, or returns the existing
+ * column's name. A schema refusal is wrapped with what to add by hand, because the owner can
+ * always repair the column in Notion when the integration may not change the database.
+ */
+async function addProperty(
+  source: DataSource,
+  existing: string | undefined,
+  column: string,
+  definition: Record<string, unknown>,
+  what: string,
+  fix: string,
+): Promise<string> {
+  if (existing) return existing;
+  try {
+    await notion(`/data_sources/${source.id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ properties: { [column]: definition } }),
+    });
+  } catch (error) {
+    throw new Error(
+      `Could not add ${what} to the Notion data source (${
+        error instanceof Error ? error.message : String(error)
+      }). ${fix}`,
+    );
+  }
+  return column;
+}
+
+/**
  * The name of the content column, adding a `Content` rich-text property when the data source has
  * none. New rows put the author's handle in the title; without a content column their words
  * would have nowhere to go and the archive would have no caption to show or search.
  */
 export async function ensureContentProperty(source: DataSource): Promise<string> {
-  if (source.content) return source.content;
-  try {
-    await notion(`/data_sources/${source.id}`, {
-      method: "PATCH",
-      body: JSON.stringify({
-        properties: { [CONTENT_COLUMN_NAME]: { rich_text: {} } },
-      }),
-    });
-  } catch (error) {
-    throw new Error(
-      `Could not add a Content column to the Notion data source (${
-        error instanceof Error ? error.message : String(error)
-      }). Add a rich-text column named "Content" in Notion, or let the integration update the database.`,
-    );
-  }
-  return CONTENT_COLUMN_NAME;
+  return addProperty(
+    source,
+    source.content,
+    CONTENT_COLUMN_NAME,
+    { rich_text: {} },
+    "a Content column",
+    'Add a rich-text column named "Content" in Notion, or let the integration update the database.',
+  );
+}
+
+/** The checkbox column that marks a post with no words on X, so the text scan can skip it. */
+export const NO_TEXT_COLUMN_NAME = "No text on X";
+
+/**
+ * The name of the no-text checkbox, adding a `No text on X` checkbox when the data source has
+ * none. A post can be only pictures or clips, with nothing to write into its Content column;
+ * ticking this box records that the post has no text, so the scan treats it as done instead of
+ * asking again on every run.
+ */
+export async function ensureNoTextProperty(source: DataSource): Promise<string> {
+  return addProperty(
+    source,
+    source.noText,
+    NO_TEXT_COLUMN_NAME,
+    { checkbox: {} },
+    'a "No text on X" checkbox',
+    'Add a checkbox column named "No text on X" in Notion, or let the integration update the database.',
+  );
 }
 
 export type OptionKind = "category" | "tag";
@@ -540,8 +587,11 @@ export function rowProperties(input: {
     [source.preview as string]: richTextProperty(preview),
   };
 
-  if (source.content)
-    properties[source.content] = richTextProperty(text.trim().slice(0, POST_TEXT_LIMIT));
+  if (source.content) {
+    const words = text.trim().slice(0, POST_TEXT_LIMIT);
+    properties[source.content] = words ? richTextProperty(words) : { rich_text: [] };
+  }
+  if (source.noText) properties[source.noText] = { checkbox: text.trim() === "" };
 
   if (choices.category && source.category) {
     if (!source.options.categories.includes(choices.category)) {
@@ -636,9 +686,12 @@ export async function publish(link: string, choices: PublishChoices = {}): Promi
   const resolved = await resolvePreview(link);
   // Before the files go up: a record that cannot be stored must not leave media behind.
   const record = previewContent(resolved.preview);
-  // The column is ensured only after the link resolved, and before any file is committed, so a
-  // schema refusal cannot leave media behind without a row that names it.
-  const content = await ensureContentProperty(source);
+  // The columns are ensured only after the link resolved, and before any file is committed, so a
+  // schema refusal cannot leave media behind without a row that names it. A post with no words
+  // gets the no-text tick, so a later text scan does not keep asking for words that do not exist.
+  const hasWords = resolved.text.trim() !== "";
+  const content = hasWords ? await ensureContentProperty(source) : source.content;
+  const noText = hasWords ? source.noText : await ensureNoTextProperty(source);
 
   /* Which files of this post are already in the repository, so an unchanged picture is not
    * committed again and a replaced one can be removed once the row points at its successor. */
@@ -651,7 +704,7 @@ export async function publish(link: string, choices: PublishChoices = {}): Promi
   );
 
   const properties = rowProperties({
-    source: { ...source, content },
+    source: { ...source, content, noText },
     handle: resolved.preview.authorHandle,
     link: resolved.link,
     preview: record,

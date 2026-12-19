@@ -98,10 +98,12 @@ type TextScan = {
   posts: { id: string; pageId: string; link: string }[];
   entries: number;
   hasContent: boolean;
+  /** Rows ticked as having no text on X; the scan skips them as done. */
+  noText: number;
 };
 
 /** What adding one post's text did. */
-type TextResult = { id: string; link: string; updated: boolean };
+type TextResult = { id: string; link: string; updated: boolean; noText?: boolean };
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 const smallCopies = (count: number) => `${count} small ${count === 1 ? "copy" : "copies"}`;
@@ -124,6 +126,26 @@ function cleanupSummary(cleanup: Cleanup): string {
   return `${plural(cleanup.leftovers.length, "folder")}, ${plural(cleanup.files, "file")}, compared with ${cleanup.entries} ${
     cleanup.entries === 1 ? "entry" : "entries"
   }.`;
+}
+
+/** One line about a post-text scan: what is missing, or how many entries are already done. */
+function textScanSummary(scan: TextScan): string {
+  if (scan.entries === 0) return "No posts found in Notion.";
+  if (scan.posts.length > 0) {
+    return `${plural(scan.posts.length, "post")} ${scan.posts.length === 1 ? "has" : "have"} no post text yet.`;
+  }
+  if (scan.entries === 1) {
+    return scan.noText === 1
+      ? "The one entry has no text on X and is marked as done."
+      : "The one entry already has its post text.";
+  }
+  if (scan.noText === 0) return `All ${scan.entries} entries already have their post texts.`;
+  const withText = scan.entries - scan.noText;
+  if (withText === 0)
+    return `All ${scan.entries} entries have no text on X and are marked as done.`;
+  return `All ${scan.entries} entries are done: ${withText} ${
+    withText === 1 ? "has its" : "have their"
+  } post text, and ${scan.noText} ${scan.noText === 1 ? "is" : "are"} marked as having no text on X.`;
 }
 
 /**
@@ -401,6 +423,7 @@ function AdminPage() {
     const total = textScan.posts.length;
     let updated = 0;
     let unchanged = 0;
+    let marked = 0;
     let failed = 0;
     const problems: string[] = [];
     setTextProgress({ done: 0, total, updated: 0, failed: 0 });
@@ -409,7 +432,8 @@ function AdminPage() {
         try {
           const data = await send({ action: "text-run", id: post.id, pageId: post.pageId });
           const result = data["texts"] as TextResult;
-          if (result.updated) updated += 1;
+          if (result.noText) marked += 1;
+          else if (result.updated) updated += 1;
           else unchanged += 1;
         } catch (problem) {
           failed += 1;
@@ -429,6 +453,11 @@ function AdminPage() {
         `Added post text to ${updated} of ${total} ${total === 1 ? "post" : "posts"}.`,
         unchanged > 0
           ? `${plural(unchanged, "post")} already ${unchanged === 1 ? "had its" : "had their"} text.`
+          : "",
+        marked > 0
+          ? `${plural(marked, "post")} ${marked === 1 ? "has" : "have"} no text on X and ${
+              marked === 1 ? "was" : "were"
+            } marked as done.`
           : "",
         problems.length > 0 ? `${plural(problems.length, "problem")}:` : "",
       ]
@@ -891,7 +920,9 @@ function AdminPage() {
                 Some earlier rows only carry their author&apos;s @handle as the title, so the list
                 showed the handle again instead of the post&apos;s words. Scanning reads Notion and
                 changes nothing. Adding texts creates a Content column when the data source has
-                none, reads each missing post text from X and writes it into the row.
+                none, reads each missing post text from X and writes it into the row. A post with no
+                text on X is marked in the No text on X checkbox column instead, so later scans skip
+                it.
               </p>
               <div className="mt-4 flex flex-wrap items-center gap-3">
                 <button
@@ -917,19 +948,17 @@ function AdminPage() {
               </div>
               {textScan ? (
                 <div className="mt-3 text-sm">
-                  <p>
-                    {textScan.posts.length === 0
-                      ? textScan.entries === 0
-                        ? "No posts found in Notion."
-                        : textScan.entries === 1
-                          ? "The one entry already has its post text."
-                          : `All ${textScan.entries} entries already have their post texts.`
-                      : `${plural(textScan.posts.length, "post")} ${textScan.posts.length === 1 ? "has" : "have"} no post text yet.`}
-                  </p>
+                  <p>{textScanSummary(textScan)}</p>
+                  {textScan.posts.length > 0 && textScan.noText > 0 ? (
+                    <p className="mt-1 text-muted-foreground">
+                      {plural(textScan.noText, "post")} without text on X{" "}
+                      {textScan.noText === 1 ? "is" : "are"} already marked as done.
+                    </p>
+                  ) : null}
                   {textScan.posts.length > 0 && !textScan.hasContent ? (
                     <p className="mt-1 text-muted-foreground">
-                      The data source has no content column yet; adding texts creates a Content
-                      column.
+                      The data source has no content column yet; adding a post text creates a
+                      Content column, and a post without text creates a No text on X checkbox.
                     </p>
                   ) : null}
                 </div>

@@ -8,7 +8,7 @@ import {
   type StoredArchive,
 } from "./archive-cache.server";
 import { waitUntil } from "./bindings.server";
-import { CONTENT_PROP_RE, PREVIEW_PROP_RE } from "./notion-props";
+import { CONTENT_PROP_RE, NO_TEXT_PROP_RE, PREVIEW_PROP_RE } from "./notion-props";
 import { dataSourceId, NOTION, NOTION_VERSION } from "./notion-source.server";
 import { parsePreview, type Preview, type PreviewMedia } from "./preview-record";
 import { TWEET_URL_RE } from "./tweet-link";
@@ -69,6 +69,8 @@ type Row = {
   tags: string[];
   category: string | null;
   featured: boolean;
+  /** Ticked in Notion when the post on X has no words (only pictures or clips). */
+  noText: boolean;
   text: string;
   /** The curator's own date, from a date property; it wins over the post's when it is there. */
   date: string | null;
@@ -89,6 +91,7 @@ export function rowFromPage(page: {
   const tags: string[] = [];
   let category: string | null = null;
   let featured = false;
+  let noText = false;
   let named = "";
   let longest = "";
   let date: string | null = null;
@@ -104,8 +107,10 @@ export function rowFromPage(page: {
     else if (t === "select") {
       const s = p["select"] as { name: string } | null;
       if (s) category = s.name;
-    } else if (t === "checkbox" && FEATURED_PROP_RE.test(name.trim()))
-      featured = p["checkbox"] === true;
+    } else if (t === "checkbox") {
+      if (FEATURED_PROP_RE.test(name.trim())) featured = p["checkbox"] === true;
+      else if (NO_TEXT_PROP_RE.test(name.trim())) noText = p["checkbox"] === true;
+    }
     // A date property is the curator's say over the timeline; the post carries its own date in the
     // preview record, so this one is only read when it is filled in.
     else if (t === "date") {
@@ -138,7 +143,17 @@ export function rowFromPage(page: {
   }
   const m = url.match(TWEET_URL_RE);
   if (!m || !m[2]) return null;
-  return { url: m[0], id: m[2], tags, category, featured, text: named || longest, preview, date };
+  return {
+    url: m[0],
+    id: m[2],
+    tags,
+    category,
+    featured,
+    noText,
+    text: named || longest,
+    preview,
+    date,
+  };
 }
 
 async function notionRows(): Promise<Row[]> {

@@ -106,6 +106,7 @@ describe("scanPostTexts", () => {
       posts: [{ id: "777", pageId: "page-1", link }],
       entries: 3,
       hasContent: false,
+      noText: 0,
     });
   });
 
@@ -120,7 +121,105 @@ describe("scanPostTexts", () => {
       posts: [{ id: "777", pageId: "page-1", link }],
       entries: 1,
       hasContent: true,
+      noText: 0,
     });
+  });
+
+  it("skips rows ticked as having no text on X and counts them separately", async () => {
+    env();
+    stub({
+      schema: {
+        ...schema,
+        properties: { ...schema.properties, "No text on X": { type: "checkbox" } },
+      },
+      pages: [
+        pageFor("page-1", link, { "No text on X": { type: "checkbox", checkbox: true } }),
+        pageFor("page-2", "https://x.com/studio/status/778"),
+      ],
+    });
+
+    await expect(scanPostTexts()).resolves.toEqual({
+      posts: [{ id: "778", pageId: "page-2", link: "https://x.com/studio/status/778" }],
+      entries: 2,
+      hasContent: false,
+      noText: 1,
+    });
+  });
+});
+
+describe("a post with no text on X", () => {
+  it("is listed once, marked, and skipped by the next scan", async () => {
+    env();
+    const schemaProps: Record<string, { type?: string }> = { ...schema.properties };
+    const rowProps: Record<string, Record<string, unknown>> = {
+      Name: title("@studio"),
+      Link: { type: "url", url: link },
+    };
+    const calls: Call[] = [];
+    const json = (value: unknown) =>
+      new Response(JSON.stringify(value), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+        const url = String(input);
+        const method = init?.method ?? "GET";
+        const body =
+          typeof init?.body === "string"
+            ? (JSON.parse(init.body) as Record<string, unknown>)
+            : null;
+        calls.push({ method, url, body });
+        if (url === `https://api.notion.com/v1/data_sources/${SOURCE_ID}`) {
+          if (method === "PATCH") {
+            const added = (body?.["properties"] ?? {}) as Record<string, Record<string, unknown>>;
+            for (const [name, definition] of Object.entries(added)) {
+              schemaProps[name] = { type: "checkbox" in definition ? "checkbox" : "rich_text" };
+            }
+            return json({});
+          }
+          return json({ id: SOURCE_ID, properties: schemaProps });
+        }
+        if (url === `https://api.notion.com/v1/data_sources/${SOURCE_ID}/query`) {
+          return json({ results: [{ id: "page-1", properties: rowProps }], has_more: false });
+        }
+        if (url === "https://api.notion.com/v1/pages/page-1") {
+          if (method === "PATCH") {
+            const changed = (body?.["properties"] ?? {}) as Record<string, Record<string, unknown>>;
+            for (const [name, value] of Object.entries(changed)) {
+              rowProps[name] = { type: "checkbox" in value ? "checkbox" : "rich_text", ...value };
+            }
+            return json({ id: "page-1" });
+          }
+          return json({ id: "page-1", properties: rowProps });
+        }
+        if (url === "https://api.fxtwitter.com/status/777") return json({ tweet: { text: "" } });
+        throw new Error(`unexpected fetch ${method} ${url}`);
+      }),
+    );
+
+    await expect(scanPostTexts()).resolves.toEqual({
+      posts: [{ id: "777", pageId: "page-1", link }],
+      entries: 1,
+      hasContent: false,
+      noText: 0,
+    });
+    await expect(fillPostText({ id: "777", pageId: "page-1" })).resolves.toEqual({
+      id: "777",
+      link,
+      updated: false,
+      noText: true,
+    });
+    await expect(scanPostTexts()).resolves.toEqual({
+      posts: [],
+      entries: 1,
+      hasContent: false,
+      noText: 1,
+    });
+    expect(calls.filter((call) => call.url.startsWith("https://api.fxtwitter.com/"))).toHaveLength(
+      1,
+    );
   });
 });
 
@@ -191,11 +290,70 @@ describe("fillPostText", () => {
     expect(notionPatches(calls, "/pages/page-1")).toHaveLength(0);
   });
 
-  it("reports a post with no text and changes nothing", async () => {
+  it("marks a post with no text on X as done, adding the checkbox column when missing", async () => {
     env();
     const calls = stub({ page: pageFor("page-1", link), tweet: { text: "   " } });
-    await expect(fillPostText({ id: "777", pageId: "page-1" })).rejects.toThrow(/no text/);
+    await expect(fillPostText({ id: "777", pageId: "page-1" })).resolves.toEqual({
+      id: "777",
+      link,
+      updated: false,
+      noText: true,
+    });
+    expect(notionPatches(calls, `/data_sources/${SOURCE_ID}`)[0]?.body).toEqual({
+      properties: { "No text on X": { checkbox: {} } },
+    });
+    expect(notionPatches(calls, "/pages/page-1")[0]?.body).toEqual({
+      properties: { "No text on X": { checkbox: true } },
+    });
+  });
+
+  it("reuses an existing no-text checkbox column and marks the row there", async () => {
+    env();
+    const calls = stub({
+      schema: { ...schema, properties: { ...schema.properties, "No text": { type: "checkbox" } } },
+      page: pageFor("page-1", link),
+      tweet: { text: "" },
+    });
+    await expect(fillPostText({ id: "777", pageId: "page-1" })).resolves.toMatchObject({
+      updated: false,
+      noText: true,
+    });
+    expect(notionPatches(calls, `/data_sources/${SOURCE_ID}`)).toHaveLength(0);
+    expect(notionPatches(calls, "/pages/page-1")[0]?.body).toEqual({
+      properties: { "No text": { checkbox: true } },
+    });
+  });
+
+  it("skips X and Notion for a row already ticked as having no text", async () => {
+    env();
+    const calls = stub({
+      schema: {
+        ...schema,
+        properties: { ...schema.properties, "No text on X": { type: "checkbox" } },
+      },
+      page: pageFor("page-1", link, { "No text on X": { type: "checkbox", checkbox: true } }),
+    });
+    await expect(fillPostText({ id: "777", pageId: "page-1" })).resolves.toEqual({
+      id: "777",
+      link,
+      updated: false,
+      noText: true,
+    });
+    expect(calls.some((call) => call.url.startsWith("https://api.fxtwitter.com/"))).toBe(false);
     expect(calls.some((call) => call.method === "PATCH")).toBe(false);
+  });
+
+  it("says how to fix it when Notion refuses the no-text checkbox", async () => {
+    env();
+    const calls = stub({
+      page: pageFor("page-1", link),
+      tweet: { text: "" },
+      schemaPatchStatus: 403,
+    });
+    await expect(fillPostText({ id: "777", pageId: "page-1" })).rejects.toThrow(
+      /"No text on X" checkbox.*403.*"No text on X"/,
+    );
+    expect(notionPatches(calls, "/pages/page-1")).toHaveLength(0);
   });
 
   it("stops before writing when Notion refuses the Content column", async () => {

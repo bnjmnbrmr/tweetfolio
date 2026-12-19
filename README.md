@@ -300,6 +300,10 @@ request so the page can show progress and no request exceeds the host's limits
 (`src/lib/post-texts.server.ts`). A `Content` rich-text column is added to the data source when
 none exists; the stored archive is dropped after each row so the next load already shows the words.
 A row that already has text is left alone, and a failure is reported and left for the next run.
+A post can be only pictures or clips and have no words on X: its row gets a tick in the
+`No text on X` checkbox column (added when missing), and later scans skip ticked rows and count
+them as done. Publishing a post without words also ticks that box, so a new media-only post never
+shows up as missing.
 
 The same job runs once from a terminal with `bun run backfill:text` (`scripts/backfill-text.ts`).
 It needs `NOTION_API_KEY` in the environment (`NOTION_DATA_SOURCE_ID` is read from `wrangler.toml`

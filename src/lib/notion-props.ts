@@ -11,3 +11,6 @@ export const CONTENT_PROP_RE = /^(content|text|post|post ?text|tweet|caption|bod
 
 /** The column `/admin` writes the resolved card into. One JSON value, not five columns. */
 export const PREVIEW_PROP_RE = /^(preview|vorschau)$/i;
+
+/** The checkbox that marks a post with no words on X, so the text scan skips it. */
+export const NO_TEXT_PROP_RE = /^no text(?: on x)?$/i;
