@@ -4,6 +4,7 @@ import { attachBindings } from "@/lib/bindings.server";
 import {
   IMAGE_MAX_WIDTH,
   IMAGE_QUALITY,
+  IMAGE_SMALL_WIDTH,
   encodeImage,
   fetchEncodedImage,
   imagesBinding,
@@ -68,6 +69,22 @@ describe("fetchEncodedImage", () => {
     });
   });
 
+  it("asks for a narrower file when given a width, for the small copy", async () => {
+    const fetchMock = stub(
+      new Response(bytes(900, 4), { headers: { "content-type": "image/webp" } }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const encoded = await fetchEncodedImage("https://pbs.twimg.com/a.jpg?name=orig", 800);
+    expect(IMAGE_SMALL_WIDTH).toBe(1200);
+    expect(encoded?.bytes.length).toBe(900);
+    const [, init] = fetchMock.mock.calls[0] as unknown as [
+      string,
+      { cf: { image: Record<string, unknown> } },
+    ];
+    expect(init.cf.image).toMatchObject({ width: 800, quality: IMAGE_QUALITY, format: "webp" });
+  });
+
   it("refuses bytes that are not the WebP it asked for", async () => {
     vi.stubGlobal(
       "fetch",
@@ -114,6 +131,16 @@ describe("encodeImage", () => {
     expect(encoded?.extension).toBe("webp");
     expect(encoded?.bytes.length).toBe(3000);
     expect(images.calls[0]?.transform).toEqual({ width: IMAGE_MAX_WIDTH });
+    expect(images.calls[1]?.output).toEqual({ format: "image/webp", quality: IMAGE_QUALITY });
+  });
+
+  it("re-encodes at the width it is given, for the small copy", async () => {
+    const images = fakeImages(bytes(1200, 5));
+    attachBindings({ IMAGES: images.binding });
+
+    const encoded = await encodeImage({ bytes: bytes(9000), type: "image/jpeg" }, 800);
+    expect(encoded?.extension).toBe("webp");
+    expect(images.calls[0]?.transform).toEqual({ width: 800 });
     expect(images.calls[1]?.output).toEqual({ format: "image/webp", quality: IMAGE_QUALITY });
   });
 

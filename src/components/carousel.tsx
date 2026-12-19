@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Img } from "@/components/media";
 import { activeIndex, CAROUSEL_MS } from "@/lib/carousel";
 import type { PreviewMedia } from "@/lib/preview-record";
+import { CARD_IMAGE_SIZES, photoSrcSet } from "@/lib/responsive";
 
 /**
  * A post that carries several pictures, turned on its own.
@@ -72,17 +73,22 @@ export function Carousel({
   ms = CAROUSEL_MS,
   autoStart = false,
   eager = false,
+  sizes = CARD_IMAGE_SIZES,
 }: {
   items: PreviewMedia[];
   alt: string;
   ms?: number;
+  /** The display width of the frame, for the browser's choice between the picture's two files. */
+  sizes?: string;
   /**
    * Turn without asking the observer. A panel that only exists while the pointer is on it is
    * on screen by definition, and a fixed element that appears under the cursor can miss the
    * observer's first callback — the hover preview has no wall to be off screen behind.
    */
   autoStart?: boolean;
-  /** Load every picture up front, so the next one is not fetched at its turn. */
+  /** Load every picture up front, so the next one is not fetched at its turn. A hover preview or
+   *  a peek shows every picture in turn at once, so it asks for this; a card on the wall lazy-loads
+   *  its pictures like any other image, including the first. */
   eager?: boolean;
 }) {
   const [index, setIndex] = useState(0);
@@ -154,7 +160,9 @@ export function Carousel({
           key={item.src}
           src={item.src}
           alt={position === 0 ? alt : ""}
-          loading={eager || position === 0 ? "eager" : "lazy"}
+          loading={eager ? "eager" : "lazy"}
+          srcSet={photoSrcSet(item)}
+          sizes={sizes}
           data-active={position === active || undefined}
           /* Every picture is stacked in the same box and only its opacity changes. Moving the
            * one on show in and out of the flow mid-transition is what made a browser paint the

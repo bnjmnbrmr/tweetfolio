@@ -8,6 +8,10 @@
  * The shape lives here because two sides write and read the same JSON: the publish pipeline that
  * stores it and the server that draws from it. Rows written before carousels existed hold a single
  * `media` object; that is still read, as a list of one, so an old row keeps its picture.
+ *
+ * A picture published after small copies arrived also carries `small`: the 1200px file the card
+ * offers narrow screens through `srcset`. Rows from before it have no such field and load their
+ * one file, which is why it is optional.
  */
 
 export type PreviewMedia = {
@@ -16,6 +20,8 @@ export type PreviewMedia = {
   poster: string | null;
   width: number;
   height: number;
+  /** A smaller copy of a photo, when the pipeline could make one. */
+  small?: string;
 };
 
 export type Preview = {
@@ -101,10 +107,12 @@ function asItem(value: unknown): PreviewMedia | null {
   const src = text(media["src"]);
   if (!src) return null;
   const ratio = type === "video" ? VIDEO_RATIO : PHOTO_RATIO;
+  const small = type === "photo" ? optional(media["small"]) : null;
   return {
     type,
     src,
     poster: type === "video" ? optional(media["poster"]) : null,
+    ...(small ? { small } : {}),
     width: size(media["width"], ratio.width),
     height: size(media["height"], ratio.height),
   };

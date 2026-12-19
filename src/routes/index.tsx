@@ -52,7 +52,14 @@ import {
 } from "@/lib/filters";
 import { placePreview, type Placement } from "@/lib/preview";
 import type { PreviewMedia } from "@/lib/preview-record";
-import { canAutoplayClip } from "@/lib/video-autoplay";
+import { canAutoplayClip, shouldAutoplayClip } from "@/lib/video-autoplay";
+import {
+  CARD_IMAGE_SIZES,
+  PEEK_IMAGE_SIZES,
+  PREVIEW_IMAGE_SIZES,
+  THUMB_IMAGE_SIZES,
+  photoSrcSet,
+} from "@/lib/responsive";
 import { pickRoll } from "@/lib/roll";
 import { smoothScrollTo } from "@/lib/smooth-scroll";
 import { SITE_AUTHOR, SITE_DESCRIPTION, SITE_NAME, SITE_URL, socialMeta } from "@/lib/seo";
@@ -301,9 +308,15 @@ function ListPreview({
        * its timer with nothing to show for it, and come back on a later picture. */}
       {shown ? (
         tweet.items.length > 1 ? (
-          <Carousel items={tweet.items} alt="" autoStart eager />
+          <Carousel items={tweet.items} alt="" autoStart eager sizes={PREVIEW_IMAGE_SIZES} />
         ) : (
-          <Img src={media.src} alt="" className="block h-full w-full object-cover" />
+          <Img
+            src={media.src}
+            srcSet={photoSrcSet(media)}
+            sizes={PREVIEW_IMAGE_SIZES}
+            alt=""
+            className="block h-full w-full object-cover"
+          />
         )
       ) : null}
     </div>
@@ -523,10 +536,12 @@ function ListPeek({
             style={{ aspectRatio: `${media.width} / ${media.height}` }}
           />
         ) : tweet.items.length > 1 ? (
-          <Carousel items={tweet.items} alt="" autoStart eager />
+          <Carousel items={tweet.items} alt="" autoStart eager sizes={PEEK_IMAGE_SIZES} />
         ) : (
           <Img
             src={media.src}
+            srcSet={photoSrcSet(media)}
+            sizes={PEEK_IMAGE_SIZES}
             alt={tweet.text.slice(0, 80)}
             className="block w-full"
             style={{ aspectRatio: `${media.width} / ${media.height}` }}
@@ -599,8 +614,9 @@ function Card({
     const el = ref.current;
     if (!el || typeof IntersectionObserver === "undefined") return;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    // A clip that would open full-screen in an in-app web view stays on its poster.
-    if (!canAutoplayClip()) return;
+    // A clip that would open full-screen in an in-app web view, or that would cost data on a
+    // metered or slow connection, stays on its poster.
+    if (!shouldAutoplayClip()) return;
     const io = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
@@ -719,6 +735,8 @@ function Card({
               ) : (
                 <Img
                   src={m.src}
+                  srcSet={photoSrcSet(m)}
+                  sizes={CARD_IMAGE_SIZES}
                   alt={t.text.slice(0, 80)}
                   loading="lazy"
                   className="block w-full"
@@ -1777,10 +1795,9 @@ function AboutOverlay({
 }
 
 /**
- * The strip above the wall: what arrived since the reader's last visit, the feed they can
- * subscribe to, and a way to put the whole thing away. Each card links to its anchor, so the
- * wall's own jump does the scrolling — including widening the page when the card is further
- * down than the first page of cards.
+ * The strip above the wall: what arrived since the reader's last visit and a way to put the whole
+ * thing away. Each card links to its anchor, so the wall's own jump does the scrolling — including
+ * widening the page when the card is further down than the first page of cards.
  */
 function NewStrip({
   posts,
@@ -1818,8 +1835,9 @@ function NewStrip({
       <ScrollRow className="mt-3 flex gap-2 overflow-x-auto">
         {posts.map((t) => {
           /* A clip shows its poster; a clip without one keeps the empty tile rather than
-           * pointing an img at a video file. */
+           * pointing an img at a video file. A picture offers its small copy for the 36px tile. */
           const still = t.media?.type === "video" ? t.media.poster : t.media?.src;
+          const stillSrcSet = t.media?.type === "photo" ? photoSrcSet(t.media) : undefined;
           return (
             <a
               key={t.id}
@@ -1828,7 +1846,14 @@ function NewStrip({
             >
               <span className="size-9 shrink-0 overflow-hidden rounded-md bg-muted">
                 {still ? (
-                  <Img src={still} alt="" loading="lazy" className="size-9 object-cover" />
+                  <Img
+                    src={still}
+                    srcSet={stillSrcSet}
+                    sizes={THUMB_IMAGE_SIZES}
+                    alt=""
+                    loading="lazy"
+                    className="size-9 object-cover"
+                  />
                 ) : null}
               </span>
               <span className="min-w-0">
@@ -1925,6 +1950,8 @@ function Index() {
   const [query, setQuery] = useState(urlQuery);
   const [sortOpen, setSortOpen] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
+  const sortButtonRef = useRef<HTMLButtonElement>(null);
+  const sortMenuRef = useRef<HTMLDivElement>(null);
   const pushedQuery = useRef(urlQuery);
 
   // A query or filter change re-orders the rows under a stationary pointer, and what was
@@ -2042,10 +2069,16 @@ function Index() {
 
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
-      if (e.key === "/" && document.activeElement !== searchRef.current) {
-        e.preventDefault();
-        searchRef.current?.focus();
+      if (e.key !== "/" || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
+      /* A slash belongs to the field or sheet the reader is typing in: the submit form asks for a
+       * link full of slashes, and an open sheet keeps the keyboard to itself. */
+      const target = e.target instanceof HTMLElement ? e.target : null;
+      if (target?.closest("input, textarea, select, [contenteditable='true'], [role='dialog']")) {
+        return;
       }
+      if (document.querySelector("[role='dialog']")) return;
+      e.preventDefault();
+      searchRef.current?.focus();
     };
     window.addEventListener("keydown", h);
     return () => window.removeEventListener("keydown", h);
@@ -2082,7 +2115,7 @@ function Index() {
   };
 
   // A menu floating over the rows closes the way a menu should: a click anywhere else, or
-  // Escape.
+  // Escape — which hands focus back to the button that opened it.
   useEffect(() => {
     if (!sortOpen) return;
     const close = (event: Event) => {
@@ -2091,6 +2124,7 @@ function Index() {
       const target = event.target as HTMLElement | null;
       if (!viaKeyboard && target?.closest("[data-sort-menu]")) return;
       setSortOpen(false);
+      if (viaKeyboard) sortButtonRef.current?.focus();
     };
     document.addEventListener("pointerdown", close);
     document.addEventListener("keydown", close);
@@ -2099,6 +2133,39 @@ function Index() {
       document.removeEventListener("keydown", close);
     };
   }, [sortOpen]);
+
+  // Opening the order menu puts the keyboard on the chosen entry, so the arrow keys can move
+  // from there instead of starting outside the menu.
+  useEffect(() => {
+    if (!sortOpen) return;
+    const menu = sortMenuRef.current;
+    const current =
+      menu?.querySelector<HTMLButtonElement>('[role="menuitemradio"][aria-checked="true"]') ??
+      menu?.querySelector<HTMLButtonElement>('[role="menuitemradio"]');
+    current?.focus();
+  }, [sortOpen]);
+
+  const moveSortFocus = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const items = Array.from(
+      event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]'),
+    );
+    if (items.length === 0) return;
+    if (event.key === "Tab") {
+      event.preventDefault();
+      setSortOpen(false);
+      sortButtonRef.current?.focus();
+      return;
+    }
+    const index = items.indexOf(document.activeElement as HTMLButtonElement);
+    let next: number | null = null;
+    if (event.key === "ArrowDown") next = index < 0 ? 0 : (index + 1) % items.length;
+    else if (event.key === "ArrowUp") next = index <= 0 ? items.length - 1 : index - 1;
+    else if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = items.length - 1;
+    if (next === null) return;
+    event.preventDefault();
+    items[next]?.focus();
+  };
 
   const archive = data.tweets;
 
@@ -2386,10 +2453,12 @@ function Index() {
                   <span aria-hidden="true" className="h-3.5 w-px bg-foreground/10" />
                   <div className="relative">
                     <button
+                      ref={sortButtonRef}
                       type="button"
                       aria-label={`Order: ${SORT_OPTIONS.find((option) => option.value === (sort ?? "curated"))?.label}`}
                       aria-haspopup="menu"
                       aria-expanded={sortOpen}
+                      aria-controls="sort-menu"
                       onClick={() => setSortOpen((open) => !open)}
                       className={`grid h-6 w-6 place-items-center rounded-md transition ${
                         sort ? "text-foreground" : "text-muted-foreground hover:text-foreground"
@@ -2399,8 +2468,11 @@ function Index() {
                     </button>
                     {sortOpen ? (
                       <div
+                        ref={sortMenuRef}
+                        id="sort-menu"
                         role="menu"
                         aria-label="Order"
+                        onKeyDown={moveSortFocus}
                         className="absolute right-0 top-8 z-30 w-44 rounded-lg border border-border bg-card p-1 text-sm shadow-[var(--shadow-card)]"
                       >
                         {SORT_OPTIONS.map((option) => {
@@ -2411,9 +2483,12 @@ function Index() {
                               type="button"
                               role="menuitemradio"
                               aria-checked={chosen}
+                              tabIndex={chosen ? 0 : -1}
                               onClick={() => {
                                 setSortOpen(false);
                                 setSort(option.value === "curated" ? undefined : option.value);
+                                // The entry unmounts with the menu; focus goes back to its button.
+                                sortButtonRef.current?.focus();
                               }}
                               className={`block w-full truncate rounded-md px-2 py-1.5 text-left transition ${
                                 chosen
@@ -2502,6 +2577,8 @@ function Index() {
                 {cats.map((k) => (
                   <button
                     key={k}
+                    type="button"
+                    aria-pressed={cat === k}
                     onClick={() => setCat(k)}
                     className={`shrink-0 whitespace-nowrap rounded-md px-3 py-1.5 transition ${cat === k ? "bg-card text-foreground" : "hover:text-foreground"}`}
                   >
@@ -2518,6 +2595,8 @@ function Index() {
                 {tags.map((t) => (
                   <button
                     key={t}
+                    type="button"
+                    aria-pressed={tag === t}
                     onClick={() => setTag(t)}
                     className={`shrink-0 rounded-md px-3 py-1.5 transition ${tag === t ? "bg-card text-foreground" : "hover:text-foreground"}`}
                   >

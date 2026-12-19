@@ -11,7 +11,7 @@ import {
   type SubmissionRecord,
 } from "./submission-status";
 
-/** The same namespaces the archive and the click counter use, so one binding can serve all three. */
+/** The same namespaces the archive cache and the search limiter use, so one binding can serve all three. */
 const KV_NAMES = ["SUBMIT_KV", "ARCHIVE_KV", "CACHE_KV", "TRENDING_KV", "KV"] as const;
 
 const KEY = (token: string) => `submit:${token}`;

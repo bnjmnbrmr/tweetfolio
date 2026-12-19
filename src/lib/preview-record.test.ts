@@ -138,4 +138,40 @@ describe("parsePreview", () => {
     expect(preview?.items[0]?.width).toBe(16);
     expect(preview?.items[0]?.height).toBe(9);
   });
+
+  it("keeps a picture's small copy, and drops one attached to anything else", () => {
+    const preview = parsePreview(
+      JSON.stringify({
+        items: [
+          {
+            type: "photo",
+            src: "https://cdn.jsdelivr.net/1-photo.webp",
+            small: "https://cdn.jsdelivr.net/1-small.webp",
+            poster: null,
+            width: 4,
+            height: 3,
+          },
+          {
+            type: "video",
+            src: "https://cdn.jsdelivr.net/video.mp4",
+            small: "https://cdn.jsdelivr.net/nope.webp",
+            poster: null,
+            width: 16,
+            height: 9,
+          },
+        ],
+      }),
+    );
+    expect(preview?.items[0]?.small).toBe("https://cdn.jsdelivr.net/1-small.webp");
+    expect(preview?.items[1]?.small).toBeUndefined();
+  });
+
+  it("writes `small` only when a picture has one, so older rows read and write the same", () => {
+    const withSmall = serializePreview({
+      ...card,
+      items: [{ ...card.items[0]!, small: "https://cdn.jsdelivr.net/1-small.webp" }],
+    });
+    expect(withSmall).toContain('"small":"https://cdn.jsdelivr.net/1-small.webp"');
+    expect(serializePreview(card)).not.toContain("small");
+  });
 });

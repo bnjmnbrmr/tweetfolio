@@ -21,8 +21,26 @@ NOTION_DATA_SOURCE_ID = "42e75f4ef8648098bda2c17e00bbc345"
 GITHUB_CLIENT_ID = "Ov23liyaETvZAPvrvN1P"
 
 # The archive cache (key archive:v1): one small value a cold instance reads before it asks
-# Notion anything. The opens behind the Trending mark are not stored — they live in each
-# instance's memory — so this namespace holds nothing else, and there is no database binding.
+# Notion anything. The namespace also holds the short-lived search-limit counters
+# (search:<minute>:<hash>, two-minute expiry) and submission status records, under random tokens.
+# Trending counts are NOT kept here: KV's free plan allows only 1,000 writes a day, too few for
+# a thousand readers. They live in D1 instead (see below).
 [[kv_namespaces]]
 binding = "ARCHIVE_KV"
 id = "0c33da4e13fe46b09045dcc4f2a0ddcb"
+
+# Trending counts (opens per post and per-day client handles, kept for the UTC day only) live
+# in a D1 database. The tables are created on first use, so no migration step is needed. Without
+# this binding the counts stay in each instance's memory, as they did before.
+#
+# To point the site at another database: create it once with `bunx wrangler d1 create
+# tweetfolio-trending`, replace database_id below, then REBUILD (`bun run build`) and redeploy —
+# the build bakes this file into the Worker's generated config. If the browser ends on
+# localhost:8976 with "connection refused" (the command runs somewhere other than this computer,
+# e.g. a cloud or chat terminal, a container, WSL, or the terminal was closed), run
+# `bunx wrangler login --device` first. Or create the database in the Cloudflare dashboard
+# (https://dash.cloudflare.com/?to=/:account/workers/d1) and copy its Database ID here.
+[[d1_databases]]
+binding = "TRENDING_DB"
+database_name = "tweetfolio-trending"
+database_id = "0837c1aa-67a6-46de-b8f0-4083af9d9881"

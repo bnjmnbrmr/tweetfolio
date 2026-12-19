@@ -42,6 +42,16 @@ describe("mediaFile", () => {
     );
   });
 
+  it("puts a picture's small copy beside it under the same number", () => {
+    const folder = mediaFolder("studio", "111");
+    expect(mediaFile(folder, "small", "31ac9d02", "webp", 1)).toBe(
+      "media/studio/111/1-small-31ac9d02.webp",
+    );
+    expect(mediaFile(folder, "small", "31ac9d02", "webp")).toBe(
+      "media/studio/111/small-31ac9d02.webp",
+    );
+  });
+
   it("leaves a lone clip and its poster unnumbered, side by side", () => {
     const folder = mediaFolder("studio", "111");
     expect(mediaFile(folder, "video", "aaaa1111", "mp4")).toBe(

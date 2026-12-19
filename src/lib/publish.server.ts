@@ -17,16 +17,24 @@
  * Size: a picture is re-encoded on the way in (src/lib/compress.server.ts: width capped at 1600,
  * WebP at quality 82) through Cloudflare Images — the binding where a Worker has one, the image
  * service on the outbound fetch where Pages is the host — and only falls back to X's `large` variant
- * when neither answered. Either way the bytes are transformed once, here, and the site serves a
- * plain file afterwards. A clip cannot be re-encoded at all — a Worker has no video encoder — so the
- * format that arrives is the format that ships, and one above jsDelivr's 20 MB ceiling is reported
- * back with its size instead of being half-published.
+ * when neither answered. Each picture also gets a 1200px copy for cards on narrow screens, so a
+ * phone picks the smaller file. Either way the bytes are transformed once, here, and the site
+ * serves plain files afterwards. A clip cannot be re-encoded at all — a Worker has no video
+ * encoder — so the format that arrives is the format that ships, and one above jsDelivr's 20 MB
+ * ceiling is reported back with its size instead of being half-published.
+ *
+ * Publishing a link that is already in the data source refreshes that row in place: a second row
+ * for the same post would draw the card twice, and a failed preview could otherwise never be
+ * repaired. Rows that duplicate it (left by the old create-always publish) are moved to Notion's
+ * trash, and old files the new card no longer points at are removed afterwards.
  */
-import { encodeImage, fetchEncodedImage, imagesBinding } from "./compress.server";
-import { commitMedia, type MediaBlob } from "./github-commit.server";
-import { mediaFile, mediaFolder } from "./media-path";
+import { filesOfPost } from "./cleanup.server";
+import { encodeImage, fetchEncodedImage, imagesBinding, type Encoded } from "./compress.server";
+import { commitMedia, filesUnder, removePaths, type MediaBlob } from "./github-commit.server";
+import { MEDIA_ROOT, mediaFile, mediaFolder } from "./media-path";
+import { IMAGE_SMALL_WIDTH } from "./responsive";
 // The wall is a cached copy of Notion; publishing has to invalidate it or the new card waits.
-import { forgetArchive } from "./tweets.server";
+import { forgetArchive, rowFromPage } from "./tweets.server";
 import { CONTENT_PROP_RE, PREVIEW_PROP_RE } from "./notion-props";
 import { dataSourceId, NOTION, NOTION_VERSION } from "./notion-source.server";
 import { previewFromTweet, serializePreview, type Preview } from "./preview-record";
@@ -50,6 +58,12 @@ export type Published = {
   /** How many commits the files took: more than one when the post had to be split into packages. */
   commits: number;
   pageId: string;
+  /** True when an existing row was refreshed instead of a new one being created. */
+  updated: boolean;
+  /** Duplicate rows for the same post that were moved to Notion's trash. */
+  duplicatesRemoved: number;
+  /** Old files the refreshed card no longer points at and that were removed. */
+  replaced: number;
 };
 
 function env(name: string): string {
@@ -301,26 +315,41 @@ export function pageParent(dataSourceId: string) {
   return { type: "data_source_id" as const, data_source_id: dataSourceId };
 }
 
+/** A picture as it is hosted: the main file and, when it is worth having, the small copy. */
+type PictureFiles = { main: Encoded; small: Encoded | null };
+
+/** A small copy is only kept when it is actually smaller than the main file; a tiny source skips it. */
+function smaller(main: Encoded, small: Encoded | null): Encoded | null {
+  return small && small.bytes.length < main.bytes.length ? small : null;
+}
+
 /**
- * A picture, re-encoded if anything here can do that, and otherwise exactly what X serves.
+ * A picture, re-encoded if anything here can do that, and otherwise exactly what X serves — plus
+ * a 1200px copy for cards on narrow screens when the re-encode worked. The small copy is never
+ * made from a fallback file: a file that was not re-encoded has no second size to ask for, so it
+ * simply has no `small`.
  *
  * Three routes, in order of how much they save: the Images binding (Workers), the image service on
  * the outbound fetch (Pages, where the binding is not available), and X's own `large` variant when
  * neither answered. A post must publish either way, so every step falls through instead of failing.
  */
-async function picture(
-  source: string,
-  reencode: boolean,
-): Promise<{ bytes: Uint8Array; extension: string }> {
+async function picture(source: string, reencode: boolean): Promise<PictureFiles> {
   if (reencode) {
     const raw = await download(sourceVariant(source, true));
-    const encoded = await encodeImage({ bytes: raw.bytes, type: raw.type });
-    return encoded ?? { bytes: raw.bytes, extension: raw.extension };
+    const main = await encodeImage({ bytes: raw.bytes, type: raw.type });
+    if (main) {
+      const small = await encodeImage({ bytes: raw.bytes, type: raw.type }, IMAGE_SMALL_WIDTH);
+      return { main, small: smaller(main, small) };
+    }
+    return { main: { bytes: raw.bytes, extension: raw.extension }, small: null };
   }
-  const transformed = await fetchEncodedImage(sourceVariant(source, true));
-  if (transformed) return transformed;
+  const main = await fetchEncodedImage(sourceVariant(source, true));
+  if (main) {
+    const small = await fetchEncodedImage(sourceVariant(source, true), IMAGE_SMALL_WIDTH);
+    return { main, small: smaller(main, small) };
+  }
   const raw = await download(sourceVariant(source, false));
-  return { bytes: raw.bytes, extension: raw.extension };
+  return { main: { bytes: raw.bytes, extension: raw.extension }, small: null };
 }
 
 /**
@@ -345,9 +374,12 @@ export async function resolvePreview(
   // the better download; without one, X's smaller variant is the only saving there is.
   const reencode = imagesBinding() !== null;
 
-  const take = async (source: string, role: "photo" | "video" | "poster", position?: number) => {
-    const { bytes, extension } =
-      role === "photo" ? await picture(source, reencode) : await download(source);
+  const store = async (
+    bytes: Uint8Array,
+    extension: string,
+    role: "photo" | "video" | "poster" | "small",
+    position?: number,
+  ) => {
     const fingerprint = [
       ...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes.slice(0, 65536))),
     ]
@@ -360,12 +392,19 @@ export async function resolvePreview(
   };
 
   for (const [index, item] of preview.items.entries()) {
+    const position = carousel ? index + 1 : undefined;
     if (item.type === "photo") {
-      item.src = await take(item.src, "photo", carousel ? index + 1 : undefined);
+      const { main, small } = await picture(item.src, reencode);
+      item.src = await store(main.bytes, main.extension, "photo", position);
+      if (small) item.small = await store(small.bytes, small.extension, "small", position);
       continue;
     }
-    item.src = await take(item.src, "video");
-    if (item.poster) item.poster = await take(item.poster, "poster");
+    const video = await download(item.src);
+    item.src = await store(video.bytes, video.extension, "video");
+    if (item.poster) {
+      const poster = await download(item.poster);
+      item.poster = await store(poster.bytes, poster.extension, "poster");
+    }
   }
 
   const handle = preview.authorHandle;
@@ -390,9 +429,10 @@ export const PREVIEW_CHAR_LIMIT = 1900;
  * The value is one JSON string, so a cut is not a smaller card — it parses as nothing, and the row
  * reads as degraded from then on with nothing saying why. It is therefore never truncated.
  *
- * A full carousel is what gets near the ceiling, and its length is mostly `src` URLs. The avatar is
- * the one field a card can live without, so it is dropped before a post that would otherwise fit is
- * refused — losing the face on the card is smaller than losing the post.
+ * A full carousel is what gets near the ceiling, and its length is mostly URLs. Fields a card can
+ * live without are dropped in order before a post is refused: first the avatar, then the small
+ * picture copies (the card then loads its one main file, like older rows), then both together.
+ * Losing the face or the lighter file is smaller than losing the post.
  */
 export function previewContent(preview: Preview): string {
   const full = serializePreview(preview);
@@ -401,9 +441,28 @@ export function previewContent(preview: Preview): string {
   const withoutAvatar = serializePreview({ ...preview, avatar: null });
   if (withoutAvatar.length <= PREVIEW_CHAR_LIMIT) return withoutAvatar;
 
+  const withoutSmall = serializePreview(smallTrimmed(preview));
+  if (withoutSmall.length <= PREVIEW_CHAR_LIMIT) return withoutSmall;
+
+  const lean = smallTrimmed({ ...preview, avatar: null });
+  const leanLength = serializePreview(lean).length;
+  if (leanLength <= PREVIEW_CHAR_LIMIT) return serializePreview(lean);
+
   throw new Error(
     `The card's record is ${full.length} characters (${withoutAvatar.length} without the avatar); Notion keeps ${PREVIEW_CHAR_LIMIT} in the Preview property. Nothing was committed or written.`,
   );
+}
+
+/** The same card with every small-copy reference removed. */
+function smallTrimmed(preview: Preview): Preview {
+  return {
+    ...preview,
+    items: preview.items.map((item) => {
+      if (!item.small) return item;
+      const { small: _small, ...rest } = item;
+      return rest;
+    }),
+  };
 }
 
 function richTextProperty(content: string): Record<string, unknown> {
@@ -440,8 +499,19 @@ export function rowProperties(input: {
   text: string;
   choices?: PublishChoices;
   now?: Date;
+  /** The date the existing row already carries, on a refresh: a date that is there stays put. */
+  previousDate?: string | null;
 }): Record<string, unknown> {
-  const { source, handle, link, preview, text, choices = {}, now = new Date() } = input;
+  const {
+    source,
+    handle,
+    link,
+    preview,
+    text,
+    choices = {},
+    now = new Date(),
+    previousDate = null,
+  } = input;
   const properties: Record<string, unknown> = {
     [source.title as string]: {
       title: [{ type: "text", text: { content: titleFor(handle, text) } }],
@@ -468,34 +538,157 @@ export function rowProperties(input: {
     properties[source.tags] = { multi_select: tags.map((name) => ({ name })) };
   }
 
-  if (source.date) properties[source.date] = { date: { start: now.toISOString().slice(0, 10) } };
+  /* A refresh keeps the date the row was added: re-publishing an old post must not move it to the
+   * top of "Newest first". A row without a date (one that predates /admin) gets today, as new rows do. */
+  if (source.date && !(typeof previousDate === "string" && previousDate.trim() !== "")) {
+    properties[source.date] = { date: { start: now.toISOString().slice(0, 10) } };
+  }
 
   return properties;
 }
 
-/** Creates the row the archive will read. The files are committed before it, never after. */
+export type NotionPage = { id?: string; properties?: Record<string, Record<string, unknown>> };
+
+/**
+ * Every row in the data source for one post id. The link column is read the same way the archive
+ * reads it, so a link written in another spelling (twitter.com, extra parameters) is still
+ * recognised as the same post. Rows for one post should be exactly one; when the old
+ * create-always publish left more, all of them are returned so the refresh can keep the first
+ * and trash the rest instead of leaving a duplicate card behind.
+ */
+export function existingPages(
+  pages: NotionPage[],
+  id: string,
+): { pageId: string; date: string | null }[] {
+  const found: { pageId: string; date: string | null }[] = [];
+  const seen = new Set<string>();
+  for (const page of pages) {
+    if (!page.id || seen.has(page.id)) continue;
+    const row = rowFromPage(page);
+    if (row?.id !== id) continue;
+    seen.add(page.id);
+    found.push({ pageId: page.id, date: row.date });
+  }
+  return found;
+}
+
+/** Looks through the data source for every row of one post, page by page. */
+async function findRows(
+  source: DataSource,
+  id: string,
+): Promise<{ pageId: string; date: string | null }[]> {
+  const found: { pageId: string; date: string | null }[] = [];
+  const seen = new Set<string>();
+  let cursor: string | undefined;
+  for (let page = 0; page < 10; page += 1) {
+    const body: Record<string, unknown> = { page_size: 100 };
+    if (cursor) body["start_cursor"] = cursor;
+    const answer = await notion(`/data_sources/${source.id}/query`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+    for (const match of existingPages((answer.results ?? []) as unknown as NotionPage[], id)) {
+      if (seen.has(match.pageId)) continue;
+      seen.add(match.pageId);
+      found.push(match);
+    }
+    if (!answer.has_more || !answer.next_cursor) break;
+    cursor = answer.next_cursor;
+  }
+  return found;
+}
+
+/**
+ * Creates the row the archive will read, or refreshes the row a link already has. The files are
+ * committed before the row is written, never after. On a refresh, existing files with the same
+ * name are not committed again, duplicate rows for the post are trashed, and files the new card
+ * no longer points at are removed once the surviving row names its successors.
+ */
 export async function publish(link: string, choices: PublishChoices = {}): Promise<Published> {
+  const id = statusId(link);
+  if (!id) throw new Error("That is not a link to a post on X.");
   const source = await dataSource();
+  /* Read before anything is downloaded: an existing row is refreshed in place. */
+  const rows = await findRows(source, id);
+  const existing = rows[0];
+  const duplicates = rows.slice(1);
   const resolved = await resolvePreview(link);
   // Before the files go up: a record that cannot be stored must not leave media behind.
   const record = previewContent(resolved.preview);
-  const commits = await commitMedia(resolved.files, `Add media for ${resolved.link}`);
-  const page = await notion("/pages", {
-    method: "POST",
-    body: JSON.stringify({
-      parent: pageParent(source.id),
-      properties: rowProperties({
-        source,
-        handle: resolved.preview.authorHandle,
-        link: resolved.link,
-        preview: record,
-        text: resolved.text,
-        choices,
-      }),
-    }),
+
+  /* Which files of this post are already in the repository, so an unchanged picture is not
+   * committed again and a replaced one can be removed once the row points at its successor. */
+  const onBranch = existing ? await filesUnder(`${MEDIA_ROOT}/`) : [];
+  const present = new Set(onBranch);
+  const toCommit = resolved.files.filter((file) => !present.has(file.path));
+  const commits = await commitMedia(
+    toCommit,
+    `${existing ? "Update" : "Add"} media for ${resolved.link}`,
+  );
+
+  const properties = rowProperties({
+    source,
+    handle: resolved.preview.authorHandle,
+    link: resolved.link,
+    preview: record,
+    text: resolved.text,
+    choices,
+    ...(existing
+      ? { previousDate: existing.date ?? duplicates.find((row) => row.date)?.date ?? null }
+      : {}),
   });
-  // The row exists now; an answer without its id could not be filled or linked to later.
-  if (!page.id) throw new Error("Notion created the row without an id.");
+
+  let pageId: string;
+  if (existing) {
+    await notion(`/pages/${existing.pageId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ properties }),
+    });
+    pageId = existing.pageId;
+  } else {
+    const page = await notion("/pages", {
+      method: "POST",
+      body: JSON.stringify({ parent: pageParent(source.id), properties }),
+    });
+    // The row exists now; an answer without its id could not be filled or linked to later.
+    if (!page.id) throw new Error("Notion created the row without an id.");
+    pageId = page.id;
+  }
+
+  /* Duplicate rows left by the old create-always publish go to Notion's trash (the API has no
+   * permanent delete). Each is checked on its own: one failure must not leave the rest standing. */
+  let duplicatesRemoved = 0;
+  let duplicatesLeft = 0;
+  for (const row of duplicates) {
+    try {
+      await notion(`/pages/${row.pageId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ archived: true }),
+      });
+      duplicatesRemoved += 1;
+    } catch (error) {
+      duplicatesLeft += 1;
+      console.error("publish: could not remove a duplicate row", row.pageId, error);
+    }
+  }
+
+  /* Files the refreshed card no longer points at: old fingerprints or an old author folder. The
+   * row already names its new files, so a failure here leaves no broken card — only files a
+   * later pass can remove. While a duplicate row still stands it may point at the old files, so
+   * nothing is removed until every duplicate is gone. */
+  const kept = new Set(resolved.files.map((file) => file.path));
+  const replaced =
+    existing && duplicatesLeft === 0
+      ? filesOfPost(onBranch, id).paths.filter((path) => !kept.has(path))
+      : [];
+  if (replaced.length > 0) {
+    try {
+      await removePaths(replaced, `Remove replaced media for ${resolved.link}`);
+    } catch (error) {
+      console.error("publish: could not remove replaced media", error);
+    }
+  }
+
   await forgetArchive();
   return {
     id: resolved.id,
@@ -503,6 +696,9 @@ export async function publish(link: string, choices: PublishChoices = {}): Promi
     items: resolved.preview.items.length,
     files: resolved.files.map((file) => file.path),
     commits,
-    pageId: page.id,
+    pageId,
+    updated: Boolean(existing),
+    duplicatesRemoved,
+    replaced: replaced.length,
   };
 }

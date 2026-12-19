@@ -37,7 +37,19 @@ export const Route = createFileRoute("/admin")({
 
 type Status = "checking" | "in" | "out";
 
-type Published = { id: string; link: string; items: number; files: string[]; commits: number };
+type Published = {
+  id: string;
+  link: string;
+  items: number;
+  files: string[];
+  commits: number;
+  /** True when the existing row was refreshed instead of a second one created. */
+  updated: boolean;
+  /** Duplicate rows for the same post that were moved to Notion's trash. */
+  duplicatesRemoved: number;
+  /** Old files the refreshed card no longer points at and that were removed. */
+  replaced: number;
+};
 
 /** What the leftovers scan found, or what the delete step then removed. */
 type Cleanup = {
@@ -307,6 +319,10 @@ function AdminPage() {
 
         <h1 className="mt-8 text-2xl leading-tight font-medium text-foreground">Publish a post</h1>
         <p className="mt-1 text-sm">Admin · one link in, one card out</p>
+        <p className="mt-4 leading-relaxed">
+          Paste a post link and pick what it needs. If the post is already in the archive, its row
+          and card are refreshed in place — no second row is created.
+        </p>
 
         {status === "checking" ? <p className="mt-8">Checking the session…</p> : null}
 
@@ -514,7 +530,9 @@ function AdminPage() {
 
             {published ? (
               <div className="mt-8 border-t border-border/70 pt-5">
-                <p className="text-foreground">Published {published.id}</p>
+                <p className="text-foreground">
+                  {published.updated ? "Updated" : "Published"} {published.id}
+                </p>
                 <p className="mt-1">
                   <a href={published.link} target="_blank" rel="noreferrer" className={LINK}>
                     {published.link}
@@ -527,9 +545,22 @@ function AdminPage() {
                   {", "}
                   {published.files.length} file{published.files.length === 1 ? "" : "s"} hosted in{" "}
                   {published.commits} commit{published.commits === 1 ? "" : "s"}
+                  {published.commits === 0 ? " (everything was already in the repository)" : ""}
                 </p>
+                {published.duplicatesRemoved > 0 ? (
+                  <p className="mt-2">
+                    {plural(published.duplicatesRemoved, "duplicate row")} moved to Notion&apos;s
+                    trash.
+                  </p>
+                ) : null}
+                {published.replaced > 0 ? (
+                  <p className="mt-2">{plural(published.replaced, "old file")} removed.</p>
+                ) : null}
                 <p className="mt-2">
-                  In Notion, and on the site on the next load — the stored archive is dropped.
+                  {published.updated
+                    ? "The existing Notion row was updated instead of adding a second one."
+                    : "In Notion."}{" "}
+                  On the site on the next load — the stored archive is dropped.
                 </p>
               </div>
             ) : null}

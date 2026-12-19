@@ -13,20 +13,23 @@
  * happen once per published picture instead of once per visit.
  *
  * What it does: caps the width, encodes to WebP at a fixed quality, strips metadata on the way. A
- * design screenshot at 1600px and quality 82 is legible and a fraction of the original.
+ * design screenshot at 1600px and quality 82 is legible and a fraction of the original. Each
+ * picture is asked for twice: the 1600px file for large screens and a 1200px copy for cards on
+ * narrow ones, so a phone picks the smaller file instead of reading the desktop one.
  *
  * What it will not do: touch a GIF (a re-encode would flatten the animation) or return a file that
  * came out bigger than the source (a small PNG encoded as lossy WebP can grow). In both cases, and
  * when no binding is configured, the caller keeps what it downloaded — a post must still publish.
  *
- * Billing: every call is one unique transformation. A fixed width and quality per file means one
- * transformation per published picture, and .info() is free, so a curated archive stays inside the
- * 5,000 free transformations a month.
+ * Billing: every call is one unique transformation. A fixed width and quality per size means two
+ * transformations per published picture, and .info() is free, so a curated archive stays inside
+ * the 5,000 free transformations a month.
  */
 import { bindingsEnv } from "./bindings.server";
+import { IMAGE_MAX_WIDTH, IMAGE_SMALL_WIDTH } from "./responsive";
 
-/** The widest a card's picture needs to be: a card is at most ~700px, and 2x screens exist. */
-export const IMAGE_MAX_WIDTH = 1600;
+/* The widths are owned by src/lib/responsive.ts, where the browser's `srcset` reads them too. */
+export { IMAGE_MAX_WIDTH, IMAGE_SMALL_WIDTH };
 /** High enough that UI text in a screenshot stays readable, low enough that the file drops. */
 export const IMAGE_QUALITY = 82;
 
@@ -67,11 +70,14 @@ export type Encoded = { bytes: Uint8Array; extension: string };
  * arrive already capped and encoded. Null whenever that did not happen — no entitlement, an error,
  * or a response that is not the WebP that was asked for — and the caller then downloads what X has.
  */
-export async function fetchEncodedImage(url: string): Promise<Encoded | null> {
+export async function fetchEncodedImage(
+  url: string,
+  width: number = IMAGE_MAX_WIDTH,
+): Promise<Encoded | null> {
   try {
     const response = await fetch(url, {
       // A Workers-only fetch option; the runtime turns it into a transformation request.
-      cf: { image: { width: IMAGE_MAX_WIDTH, quality: IMAGE_QUALITY, format: "webp" } },
+      cf: { image: { width, quality: IMAGE_QUALITY, format: "webp" } },
       signal: AbortSignal.timeout(60_000),
     } as RequestInit);
     if (!response.ok) return null;
@@ -89,10 +95,13 @@ export async function fetchEncodedImage(url: string): Promise<Encoded | null> {
 /**
  * The picture as it should be hosted, or null when the bytes already downloaded are the better file.
  */
-export async function encodeImage(input: {
-  bytes: Uint8Array;
-  type: string;
-}): Promise<Encoded | null> {
+export async function encodeImage(
+  input: {
+    bytes: Uint8Array;
+    type: string;
+  },
+  width: number = IMAGE_MAX_WIDTH,
+): Promise<Encoded | null> {
   const images = imagesBinding();
   if (!images) return null;
   if (input.type === "image/gif") return null;
@@ -100,7 +109,7 @@ export async function encodeImage(input: {
   try {
     const result = await images
       .input(toStream(input.bytes))
-      .transform({ width: IMAGE_MAX_WIDTH })
+      .transform({ width })
       .output({ format: "image/webp", quality: IMAGE_QUALITY });
     const bytes = new Uint8Array(await result.response().arrayBuffer());
     if (bytes.length === 0 || bytes.length >= input.bytes.length) return null;

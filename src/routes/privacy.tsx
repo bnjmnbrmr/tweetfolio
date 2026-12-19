@@ -24,9 +24,10 @@ export const Route = createFileRoute("/privacy")({
 
 /**
  * What the archive actually processes, module by module. Every claim here is one the code can be
- * checked against: no accounts, no tracking cookie, no analytics product, one hashed counter that
- * never leaves memory, and one submission webhook whose entries expire after the retention window
- * in src/lib/submission.ts.
+ * checked against: no accounts, no tracking cookie, no analytics product, a daily Trending counter
+ * whose client handle is a hash and never an address, a search limiter that stores only a
+ * two-minute hash, and one submission webhook whose entries expire after the retention window in
+ * src/lib/submission.ts.
  */
 function PrivacyPage() {
   return (
@@ -43,7 +44,8 @@ function PrivacyPage() {
           <p>
             If you only read the archive, the site sets no cookie on your device and keeps no
             profile of you. The counts behind the <span className="text-foreground">Trending</span>{" "}
-            mark live in the memory of one server instance and are gone when it restarts.
+            mark live for the UTC day in a small Cloudflare database, next to a daily hash of the
+            address — never the address itself.
           </p>
         </>
       }
@@ -82,7 +84,9 @@ function PrivacyPage() {
         <p>
           The archive itself — the post rows and the addresses of their media — is kept as one
           cached JSON value in Cloudflare KV, so a fresh server instance does not have to ask the
-          post database again. That cache holds no reader data.
+          post database again. That cache holds no reader data. The same KV namespace also keeps the
+          short-lived search counter described below and the status record of a submission you send
+          yourself, under its random token.
         </p>
         <Sub title="Provider">
           <p>
@@ -116,20 +120,41 @@ function PrivacyPage() {
         </p>
       </LegalSection>
 
+      <LegalSection title="The search limit">
+        <p>
+          The search endpoint for automated readers, at{" "}
+          <span className="text-foreground">/.well-known/search</span>, allows 30 searches a minute
+          from one address. To count them without keeping the address, the server hashes the address
+          together with the minute (SHA-256, cut to 64 bits) and keeps the counter in Cloudflare KV
+          for two minutes; both expire automatically. The address itself is never written, and the
+          hash means nothing after its minute.
+        </p>
+        <p>
+          <span className="text-foreground">Legal basis:</span> Art. 6(1)(f) GDPR — keeping one
+          client from spending the archive&apos;s refresh budget.
+        </p>
+      </LegalSection>
+
       <LegalSection title="The Trending count">
         <p>
           The three posts readers open most in a UTC day carry a{" "}
           <span className="text-foreground">Trending</span> mark. To count opens without keeping a
           database of readers, the server makes an opaque handle from the address the host saw: a
-          SHA-256 hash of the day and the address, cut to 64 bits. The handle cannot be turned back
-          into an address, it means nothing the next day, and it is never written anywhere — it
-          lives in memory next to a single integer, and it disappears when that instance restarts or
-          the site is deployed.
+          SHA-256 hash of the UTC day and the address, cut to 64 bits. The handle cannot be turned
+          back into an address, it means nothing the next day, and the address itself is never
+          stored.
         </p>
         <p>
-          The handle exists so one client cannot carry a post onto the mark alone: each client gets
-          four counted opens a day, below the five-open floor a post needs to be considered. No
-          address is stored, and no two instances share their counts.
+          The counts per post and the handle&apos;s count for the day are kept in a small Cloudflare
+          D1 database — part of the same Cloudflare account — until the UTC day ends. The first
+          request of a new day deletes the finished day&apos;s rows. The handle exists so one client
+          cannot carry a post onto the mark alone: each client gets four counted opens a day, below
+          the five-open floor a post needs to be considered.
+        </p>
+        <p>
+          If the database is not reachable, the counts stay in the memory of one server instance and
+          disappear when it restarts or the site is deployed; the mark is then a hint rather than a
+          shared count.
         </p>
         <p>
           <span className="text-foreground">Legal basis:</span> Art. 6(1)(f) GDPR — a public quality
@@ -333,9 +358,14 @@ function PrivacyPage() {
             only as long as the hosting provider retains them; they rotate within days.
           </li>
           <li>
-            <span className="text-foreground">Trending counts and client handles</span> — in a
-            server's memory only, until it restarts or the site is deployed, and a day's counts end
-            with the UTC day.
+            <span className="text-foreground">Trending counts and client handles</span> — in the
+            site&apos;s Cloudflare D1 database for the UTC day; deleted on the first request after
+            midnight UTC. If the database is unreachable, they stay in one server instance&apos;s
+            memory until it restarts.
+          </li>
+          <li>
+            <span className="text-foreground">Search limit counters</span> — in Cloudflare KV for
+            two minutes, under a hash of the address and the minute, then expired.
           </li>
           <li>
             <span className="text-foreground">Your shelf</span> — in your browser until you clear
@@ -363,10 +393,10 @@ function PrivacyPage() {
       <LegalSection title="Who receives data">
         <p>
           Personal data is not sold and is not shared for advertising. It reaches only the service
-          providers the site needs to work: Cloudflare for hosting and the archive cache, GitHub for
-          the repository and the publisher's sign-in, Notion for the post database, jsDelivr for
-          media delivery, the submission service for a suggested link, and the publisher's email
-          provider for mail you send.
+          providers the site needs to work: Cloudflare for hosting, the archive cache, the search
+          counter and the Trending database, GitHub for the repository and the publisher's sign-in,
+          Notion for the post database, jsDelivr for media delivery, the submission service for a
+          suggested link, and the publisher's email provider for mail you send.
         </p>
         <p>
           Some of these providers are in the United States. Transfers outside the EU/EEA rely on

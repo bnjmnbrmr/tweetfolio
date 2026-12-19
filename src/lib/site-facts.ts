@@ -43,8 +43,8 @@ export const PUBLISHED_LABEL = "9 December 2026";
 
 /** The date a person last read these facts against the site. Moves only after a review, never
  *  through a build or a deploy. */
-export const FACTS_REVIEWED = "2026-12-08";
-export const FACTS_REVIEWED_LABEL = "8 December 2026";
+export const FACTS_REVIEWED = "2026-12-18";
+export const FACTS_REVIEWED_LABEL = "18 December 2026";
 
 export type Fact = { label: string; value: string; href?: string };
 

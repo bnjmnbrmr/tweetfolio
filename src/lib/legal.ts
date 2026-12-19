@@ -8,7 +8,7 @@ import { PAGE_DESCRIPTION, SITE_CONTACT } from "@/lib/site-facts";
  */
 
 /** The date a person last read these pages against the site. Moves only after a review. */
-export const LEGAL_UPDATED = "2026-12-08";
+export const LEGAL_UPDATED = "2026-12-18";
 
 /** The same date as a reader reads it, derived from the one above: two hand-kept copies drift. */
 export const LEGAL_UPDATED_LABEL = new Intl.DateTimeFormat("en-GB", {
@@ -53,7 +53,7 @@ export const LEGAL_PAGES: readonly LegalPageLink[] = [
     path: "/privacy",
     label: "Privacy policy",
     title: `Privacy policy — ${SITE_NAME}`,
-    description: `What ${SITE_NAME} processes when you read it: hosting logs, interaction counts, your shelf and the submission form. No account, no tracking cookies, no analytics product.`,
+    description: `What ${SITE_NAME} processes when you read it: hosting logs, interaction counts, the daily Trending count, the search limit, your shelf and the submission form. No account, no tracking cookies, no analytics product.`,
   },
   {
     path: "/copyright",

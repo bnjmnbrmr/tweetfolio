@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { canAutoplayInline } from "./video-autoplay";
+import { canAutoplayInline, connectionSavesData } from "./video-autoplay";
 
 const base = {
   userAgent: "",
@@ -58,5 +58,24 @@ describe("canAutoplayInline", () => {
 
   it("treats a touch Mac as an iPad", () => {
     expect(canAutoplayInline({ ...base, platform: "MacIntel", maxTouchPoints: 5 })).toBe(false);
+  });
+});
+
+describe("connectionSavesData", () => {
+  it("says no when the browser gives no hint, or a fast connection", () => {
+    expect(connectionSavesData(null)).toBe(false);
+    expect(connectionSavesData(undefined)).toBe(false);
+    expect(connectionSavesData({})).toBe(false);
+    expect(connectionSavesData({ effectiveType: "4g" })).toBe(false);
+  });
+
+  it("says yes when the reader asked to save data, whatever the speed", () => {
+    expect(connectionSavesData({ saveData: true, effectiveType: "4g" })).toBe(true);
+  });
+
+  it("says yes on a slow connection", () => {
+    for (const effectiveType of ["slow-2g", "2g", "3g", "3G"]) {
+      expect(connectionSavesData({ effectiveType, saveData: false })).toBe(true);
+    }
   });
 });

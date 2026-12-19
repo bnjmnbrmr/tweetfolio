@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Carousel } from "@/components/carousel";
 import { activeIndex, CAROUSEL_MS } from "@/lib/carousel";
 import type { PreviewMedia } from "@/lib/preview-record";
+import { CARD_IMAGE_SIZES } from "@/lib/responsive";
 
 const photo = (name: string): PreviewMedia => ({
   type: "photo",
@@ -144,6 +145,31 @@ describe("Carousel", () => {
       img.getAttribute("loading"),
     );
     expect(loading).toEqual(["eager", "eager", "eager", "eager"]);
+  });
+
+  it("lazy-loads every picture, the first included, when no eager load is asked for", () => {
+    const { container } = render(<Carousel items={four} alt="" />);
+    const loading = [...container.querySelectorAll("img")].map((img) =>
+      img.getAttribute("loading"),
+    );
+    expect(loading).toEqual(["lazy", "lazy", "lazy", "lazy"]);
+  });
+
+  it("offers both picture sizes and takes the display width it is given", () => {
+    const withSmall: PreviewMedia[] = [
+      { ...four[0]!, small: "https://cdn.example/a-small.webp" },
+      four[1]!,
+    ];
+    const { container, rerender } = render(<Carousel items={withSmall} alt="" />);
+    const first = container.querySelector("img");
+    expect(first?.getAttribute("srcset")).toBe(
+      "https://cdn.example/a-small.webp 1200w, https://cdn.example/a.jpg 1600w",
+    );
+    expect(first?.getAttribute("sizes")).toBe(CARD_IMAGE_SIZES);
+    expect(container.querySelectorAll("img")[1]?.getAttribute("srcset")).toBeNull();
+
+    rerender(<Carousel items={withSmall} alt="" sizes="300px" />);
+    expect(container.querySelector("img")?.getAttribute("sizes")).toBe("300px");
   });
 
   it("draws one progress line per picture", () => {

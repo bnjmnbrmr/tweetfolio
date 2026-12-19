@@ -288,7 +288,11 @@ export async function removeEntry(link: string): Promise<EntryRemoval> {
     ? (await filesUnder(`${MEDIA_DIR}/`)).filter((path) => folderOf(path) === entry.folder)
     : [];
   if (entry.pageId) {
-    await trashPage(entry.pageId);
+    /* The old create-always publish could leave more than one row for the same post; take every
+     * one of them out, or a duplicate card would survive the delete. */
+    const rows = (await liveRows()).filter((row) => row.id === entry.id);
+    const pageIds = rows.length > 0 ? rows.map((row) => row.pageId) : [entry.pageId];
+    for (const pageId of pageIds) await trashPage(pageId);
     // The wall is a cached copy of Notion: without this the deleted card is served for minutes.
     await forgetArchive();
   }

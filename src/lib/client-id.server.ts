@@ -3,8 +3,9 @@
  * put into a day's counts.
  *
  * It is the address Cloudflare hands us, hashed together with the day and cut to 64 bits: it
- * cannot be turned back into an address, and yesterday's handle means nothing today. Nothing is
- * stored about the reader — the hash lives next to one integer per day.
+ * cannot be turned back into an address, and yesterday's handle means nothing today. The address
+ * itself is never stored; in D1 the daily handle sits next to its counter until the UTC day ends,
+ * then the first call of the new day deletes it (see clicks.server.ts).
  */
 const dayKey = (now: Date) => now.toISOString().slice(0, 10);
 

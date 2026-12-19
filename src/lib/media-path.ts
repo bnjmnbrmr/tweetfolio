@@ -3,8 +3,9 @@
  *
  * One folder per author, one per post inside it:
  *
- *     media/studio/1893456789012345678/1-photo-9f2c1a4b.jpg
- *     media/studio/1893456789012345678/2-photo-77de01c3.jpg
+ *     media/studio/1893456789012345678/1-photo-9f2c1a4b.webp
+ *     media/studio/1893456789012345678/1-small-31ac9d02.webp
+ *     media/studio/1893456789012345678/2-photo-77de01c3.webp
  *     media/studio/1893999999999999999/video-0ab12c3d.mp4
  *     media/studio/1893999999999999999/poster-0ab12c3d.jpg
  *
@@ -13,7 +14,7 @@
  * is per post and per file, which means an author can have any number of posts, a post can hold a
  * carousel of pictures or a clip with its poster, and no two posts can ever overwrite each other.
  * Carousel pictures are numbered in the order the author posted them, so the folder reads in the
- * same order as the card.
+ * same order as the card. A picture's small copy sits beside it under the same number.
  *
  * The fingerprint is a hash of the file's first bytes: re-publishing a post whose media changed
  * writes a new name instead of silently replacing a picture another row may still point at, and a
@@ -42,7 +43,7 @@ export function mediaFolder(handle: string, id: string): string {
  */
 export function mediaFile(
   folder: string,
-  role: "photo" | "video" | "poster",
+  role: "photo" | "video" | "poster" | "small",
   fingerprint: string,
   extension: string,
   position?: number,

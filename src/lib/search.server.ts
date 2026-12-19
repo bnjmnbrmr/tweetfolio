@@ -15,6 +15,22 @@ import { fetchTweets } from "./tweets.server";
 const WINDOW_SECONDS = 60;
 
 /**
+ * The key the limiter counts one address in, for one window. The address itself is never written:
+ * the key holds a SHA-256 hash of the address together with the window, cut to 64 bits, so the
+ * counter cannot be read back into an address and means nothing once the window (and the short
+ * expiry) has passed. The privacy policy states the same thing.
+ */
+export async function searchLimitKey(address: string, window: number): Promise<string> {
+  const bytes = new TextEncoder().encode(`search|${window}|${address}`);
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  const hash = [...new Uint8Array(digest)]
+    .slice(0, 8)
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+  return `search:${window}:${hash}`;
+}
+
+/**
  * Whether this address may search now, counted in the namespace the archive already uses.
  *
  * Best effort on purpose: no store, no caller address (a host that names nobody) or an unreadable
@@ -26,8 +42,8 @@ export async function withinSearchLimit(request: Request): Promise<boolean> {
   const address = request.headers.get("cf-connecting-ip");
   if (!store || !address) return true;
   const window = Math.floor(Date.now() / (WINDOW_SECONDS * 1000));
-  const key = `search:${window}:${address}`;
   try {
+    const key = await searchLimitKey(address, window);
     const used = Number((await store.get(key)) ?? "0");
     if (used >= SEARCH_LIMIT) return false;
     await store.put(key, String(used + 1), { expirationTtl: WINDOW_SECONDS * 2 });

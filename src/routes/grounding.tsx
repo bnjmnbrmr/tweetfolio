@@ -181,9 +181,11 @@ export function GroundingPage() {
             <p>
               Opens are counted per UTC day to decide the Trending mark: a post needs at least five
               opens to be considered, each client gets four counted opens a day, and the client is
-              the address the host saw, hashed with the day and cut to 64 bits — no address is
-              stored. Filters, searches and sponsor opens are counted as a day, an event and a
-              label; no reader, session or free text.
+              the address the host saw, hashed with the day and cut to 64 bits — the address itself
+              is not stored, and the daily hash and counts are deleted after the day ends. The
+              search endpoint&apos;s rate limit keeps a two-minute hash of the address and the
+              minute, never the address. Filters, searches and sponsor opens are counted as a day,
+              an event and a label; no reader, session or free text.
             </p>
             <p>
               Rights stay with the authors. Each card links to the post where it was published, and

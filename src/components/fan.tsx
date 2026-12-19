@@ -83,7 +83,11 @@ export function Fan({ items = [] }: { items: (HeroItem | undefined)[] }) {
               href={item.href}
               target="_blank"
               rel="noreferrer"
-              aria-label={item.kind === "sponsor" ? `${item.label} — ${AD_LABEL}` : item.label}
+              aria-label={
+                item.kind === "sponsor"
+                  ? `${item.label} — ${AD_LABEL}`
+                  : item.label || "Open this post on X"
+              }
               onClick={
                 item.kind === "sponsor"
                   ? () => track("sponsor_click", { name: item.label, slot: "hero" })
@@ -98,6 +102,8 @@ export function Fan({ items = [] }: { items: (HeroItem | undefined)[] }) {
                   sponsor without a card reads as deliberate rather than as a cropped square. */}
               <Img
                 src={item.image}
+                srcSet={item.srcSet}
+                sizes={`(min-width: 640px) ${s.w}px, ${Math.round((s.w / STAGE_W) * 100)}vw`}
                 alt=""
                 className={
                   item.mark

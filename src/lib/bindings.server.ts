@@ -52,6 +52,33 @@ export function isKV(value: unknown): value is KVLike {
   return !!candidate && typeof candidate.get === "function" && typeof candidate.put === "function";
 }
 
+/** The part of Cloudflare's D1 API this module uses. */
+export type D1Result<T = unknown> = { results?: T[]; meta?: { changes?: number } };
+
+export type D1Statement = {
+  bind(...values: unknown[]): D1Statement;
+  first<T = Record<string, unknown>>(column?: string): Promise<T | null>;
+  run(): Promise<D1Result>;
+  all<T = Record<string, unknown>>(): Promise<D1Result<T>>;
+};
+
+export type D1Like = { prepare(query: string): D1Statement };
+
+/** The first of `names` that is a D1 database, or null when the host bound none of them. */
+export function d1Binding(names: readonly string[] = ["TRENDING_DB", "DB"]): D1Like | null {
+  const bindings = (bindingsEnv() ?? {}) as Record<string, unknown>;
+  for (const name of names) {
+    const value = bindings[name];
+    if (isD1(value)) return value;
+  }
+  return null;
+}
+
+export function isD1(value: unknown): value is D1Like {
+  const candidate = value as Partial<D1Like> | null | undefined;
+  return !!candidate && typeof candidate.prepare === "function";
+}
+
 /**
  * Runs work after the response has gone out. Cloudflare cancels a floating promise once the
  * handler returns, so the request's context is used where the host handed one over.

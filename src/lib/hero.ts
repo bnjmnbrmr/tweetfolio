@@ -11,6 +11,7 @@
  * three pictures fills the middle and its two neighbours and leaves the outer tiles
  * empty, which the fan renders as placeholders.
  */
+import { photoSrcSet } from "./responsive";
 import { sponsorCard, sponsorHref, type Sponsor } from "./sponsors";
 
 /**
@@ -47,7 +48,7 @@ export type HeroPost = {
   authorName: string;
   degraded: boolean;
   featured?: boolean;
-  media: { src: string; poster: string | null } | null;
+  media: { src: string; poster: string | null; small?: string | null } | null;
 };
 
 export type HeroItem = {
@@ -55,6 +56,8 @@ export type HeroItem = {
   kind: "post" | "sponsor";
   href: string;
   image: string;
+  /** The image's responsive candidates, when it has a small copy beside the main file. */
+  srcSet?: string;
   label: string;
   /** True when the picture is a mark, not a screen: it sits on the card's ground, uncropped. */
   mark: boolean;
@@ -118,6 +121,7 @@ export function buildHero(input: {
   pool.slice(0, targets.length).forEach((p, i) => {
     const tile = targets[i];
     if (tile === undefined) return;
+    const srcSet = p.media.poster ? undefined : photoSrcSet(p.media);
     fan[tile] = {
       key: `post-${p.id}`,
       kind: "post",
@@ -125,6 +129,7 @@ export function buildHero(input: {
       image: p.media.poster ?? p.media.src,
       label: p.authorName,
       mark: false,
+      ...(srcSet ? { srcSet } : {}),
     };
   });
 

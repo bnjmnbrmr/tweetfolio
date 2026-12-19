@@ -167,6 +167,35 @@ describe("buildHero", () => {
     expect(fan[2]?.image).toBe("https://img/poster.jpg");
   });
 
+  it("offers a picture's small copy to the hero tile, but never for a clip's poster or an older row", () => {
+    const small = buildHero({
+      posts: [
+        post(1, {
+          media: { src: "https://img/1.webp", poster: null, small: "https://img/1-small.webp" },
+        }),
+      ],
+      sponsors: [],
+    });
+    expect(small[2]?.srcSet).toBe("https://img/1-small.webp 1200w, https://img/1.webp 1600w");
+
+    const old = buildHero({ posts: [post(1)], sponsors: [] });
+    expect(old[2]?.srcSet).toBeUndefined();
+
+    const clip = buildHero({
+      posts: [
+        post(1, {
+          media: {
+            src: "https://video/1.mp4",
+            poster: "https://img/poster.jpg",
+            small: "https://img/nope.webp",
+          },
+        }),
+      ],
+      sponsors: [],
+    });
+    expect(clip[2]?.srcSet).toBeUndefined();
+  });
+
   it("leaves every tile empty when the archive is empty", () => {
     const fan = buildHero({ posts: [], sponsors: [] });
     expect(fan).toHaveLength(HERO_SLOTS);

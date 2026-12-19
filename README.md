@@ -33,16 +33,16 @@ its author published it.
 
 ## At a glance
 
-|                      |                                                                                                       |
-| -------------------- | ----------------------------------------------------------------------------------------------------- |
-| **What it is**       | A curated, read-only design archive — a selection, not a feed                                         |
-| **Who publishes it** | One person; there is no company, team or account system for readers                                   |
-| **Data source**      | A Notion data source read server-side with an integration secret                                      |
-| **Media**            | Copied once at publish time into a public GitHub repository, served by jsDelivr                       |
-| **Hosting**          | Cloudflare Pages (Nitro `cloudflare-pages` preset), one KV namespace for the archive cache            |
-| **Reader tracking**  | No cookies, no analytics product, no third-party scripts; see [Privacy by design](#privacy-by-design) |
-| **Money**            | Paid placements labelled **Ad**; the sponsor never chooses what is curated                            |
-| **Legal**            | Five policies plus a site-facts page, all generated from one shared list                              |
+|                      |                                                                                                                             |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| **What it is**       | A curated, read-only design archive — a selection, not a feed                                                               |
+| **Who publishes it** | One person; there is no company, team or account system for readers                                                         |
+| **Data source**      | A Notion data source read server-side with an integration secret                                                            |
+| **Media**            | Copied once at publish time into a public GitHub repository, served by jsDelivr                                             |
+| **Hosting**          | Cloudflare Pages (Nitro `cloudflare-pages` preset), one KV namespace for the archive cache and one D1 database for Trending |
+| **Reader tracking**  | No cookies, no analytics product, no third-party scripts; see [Privacy by design](#privacy-by-design)                       |
+| **Money**            | Paid placements labelled **Ad**; the sponsor never chooses what is curated                                                  |
+| **Legal**            | Five policies plus a site-facts page, all generated from one shared list                                                    |
 
 ---
 
@@ -59,6 +59,9 @@ its author published it.
                   └────────────┬──────────────┘
                                │ served to a cold instance before Notion is asked
                                ▼
+                  ┌───────────────────────────┐
+                  │ D1: today's Trending      │  opens per post + client handles, UTC day only
+                  └───────────────────────────┘
    reader ───────► Cloudflare Pages Worker (TanStack Start SSR) ───► HTML + hydration
                                │
         ┌──────────────────────┼───────────────────────────┬────────────────────────┐
@@ -162,9 +165,14 @@ A post's media is resolved **once**, when it is published from `/admin` — neve
    `video-…` and `poster-…`. Each name carries a hash, so forty posts by one author make forty
    folders and no two posts can collide.
 3. Pictures are re-encoded through Cloudflare Images: width capped at **1600 px**, WebP at quality
-   **82**. Where a Worker has an `IMAGES` binding it is used; on Pages the re-encode rides the
-   outbound fetch (`cf: { image: … }`). Only when neither answers does the pipeline host X's `large`
-   variant as it arrived — the file extension says which happened (`.webp` re-encoded, `.jpg` not).
+   **82**, plus a second **1200 px** copy (`1-small-…`) for cards on narrow screens (wide enough
+   that a 3x phone card still picks it over the 1600 px file). Where a Worker
+   has an `IMAGES` binding it is used; on Pages the re-encode rides the outbound fetch
+   (`cf: { image: … }`). Only when neither answers does the pipeline host X's `large` variant as it
+   arrived — the file extension says which happened (`.webp` re-encoded, `.jpg` not), and a file
+   that was not re-encoded has no small copy. The browser picks between the two copies with
+   `srcset` and `sizes` (see `src/lib/responsive.ts`), so a phone on a narrow or slow connection
+   does not have to download the large file.
 4. A clip is **not** re-encoded (the Workers runtime has no video encoder): it ships as it arrives, or
    is refused above **20 MB** with its size in the message.
 5. The files of one post land in **one commit** through the trees API, split into packages of at most
@@ -173,7 +181,7 @@ A post's media is resolved **once**, when it is published from `/admin` — neve
 
 The repository has to stay **public**, or jsDelivr cannot serve `media/`. Free-plan Images includes
 5,000 unique transformations a month, then $0.50 per 1,000; the pipeline always asks for the same
-width and quality, so republishing a post is not billed again.
+two widths and the same quality, so re-publishing a post is not billed again.
 
 ---
 
@@ -197,14 +205,28 @@ width and quality, so republishing a post is not billed again.
 Three posts per UTC day carry a **Trending** mark, at least 5 opens each, so a quiet day marks
 nothing.
 
-- Counts live in the memory of the instance that received the opens. They reset with a deploy and
-  instances do not share them — the mark is a hint, not a ranking, and the trade is deliberate.
+- Counts live in a small **Cloudflare D1** database (binding `TRENDING_DB`, also accepted as `DB`),
+  shared by every instance and kept for the UTC day only. The first request of a new UTC day
+  deletes the finished day's rows. The tables are created on first use, so there is no migration
+  step.
+- Free-plan sizing: D1 allows **100,000 rows written** and **5 million rows read** a day. A thousand
+  readers, each using the four counted opens a day they are allowed, cost at most about eight
+  thousand writes and a few thousand reads. KV would not do: its free plan allows only 1,000 writes
+  a day, which a thousand readers pass before lunch.
+- Without a database binding (local development, or a deployment whose database is not created
+  yet) the counts fall back to the memory of the instance that received the opens; they then reset
+  with a deploy and are not shared.
 - Each client gets **4 counted opens a day**, deliberately below the 5-open floor, so one script
-  cannot carry a post onto the mark.
-- The client is the address the host saw, hashed with the day (`SHA-256`, cut to 64 bits,
-  `src/lib/client-id.server.ts`). It cannot be reversed, means nothing tomorrow, and is never
-  written anywhere.
+  cannot carry a post onto the mark. The allowance and the post's count are written in one
+  statement each; a capped open writes nothing.
+- The client is the address the host saw, hashed with the UTC day (`SHA-256`, cut to 64 bits,
+  `src/lib/client-id.server.ts`). It cannot be reversed and means nothing tomorrow; only the daily
+  hash is stored with its counter, never the address, and it is deleted with the day's rows.
 - An open only counts for an id the archive currently shows.
+
+The automated search endpoint (`/.well-known/search`) allows 30 searches a minute per address. It
+counts them in KV under a hash of the address and the minute (`SHA-256`, cut to 64 bits,
+`src/lib/search.server.ts`), kept for two minutes; the address itself is not written.
 
 Filters, searches, post opens and sponsor opens are written as one JSON line each
 (`[event] {...}`) to the host's log — the event, its handful of properties, the timestamp. No
@@ -239,15 +261,21 @@ changing that line and nothing else.
    list is written back, so no existing option is lost), which is what lets the next publish use it.
    A name that already exists, whatever the case, is reported instead of being added again.
    The server resolves the link, downloads every picture or clip, commits under
-   `media/<author>/<post>/` and creates the row with the jsDelivr URLs in `Preview`. The title is the
-   author's `@handle` (the post's words go into a content column when the database has one), the
-   picked category and tags are written, and `Added date` is stamped with today in UTC.
+   `media/<author>/<post>/` and writes the jsDelivr URLs into `Preview`. The title is the author's
+   `@handle` (the post's words go into a content column when the database has one), the picked
+   category and tags are written, and `Added date` is stamped with today in UTC.
+
+   **Publishing a link that is already in the data source updates that row in place** — no second
+   row is created, so no card is drawn twice. The existing category, tags and `Added date` stay
+   unless new choices are picked, files already in the repository are not committed again, and old
+   files the refreshed card no longer points at are removed afterwards.
+
 3. **Reload.** Writing the row drops the stored archive (`forgetArchive` in
    `src/lib/tweets.server.ts` clears both the instance's copy and KV), so the next load rebuilds
    the wall with the card in it — no five-minute wait. From then on the card is drawn from the row.
 
 A row that predates `/admin` and has no stored card renders as “Preview unavailable” rather than
-disappearing; publishing it again fills the card.
+disappearing; publishing it again refreshes the row and fills the card.
 
 ### Leftovers
 
@@ -313,9 +341,10 @@ footer all come from that one entry, so a page cannot link to itself or name the
 
 The details the pages state come from the code and must keep matching it: the operator's postal
 address and `hi@bremlo.uk` live in `legal.ts`; the submission retention window, the four-open
-allowance, the 64-bit daily hash, the shelf key and the absence of reader cookies are all facts of
-`submission.server.ts`, `clicks.server.ts`, `client-id.server.ts` and `shelf.ts`. Changing one of
-those means editing the policy in the same change.
+allowance, the 64-bit daily hash and its retention for the UTC day, the two-minute search-limit
+hash, the shelf key and the absence of reader cookies are all facts of `submission.server.ts`,
+`clicks.server.ts`, `search.server.ts`, `client-id.server.ts` and `shelf.ts`. Changing one of those
+means editing the policy in the same change.
 
 The sheet in the archive closes as a policy is followed, and every legal page carries a
 **← Back to the archive** chip above its heading.
@@ -324,16 +353,17 @@ The sheet in the archive closes as a policy is followed, and every legal page ca
 
 ## Privacy by design
 
-| Surface     | What it does                                                                             |
-| ----------- | ---------------------------------------------------------------------------------------- |
-| Fonts       | Self-hosted (`allo-font`); no Google Fonts, no font CDN                                  |
-| Scripts     | None from a third party; no pixels, no embeds, no players                                |
-| Cookies     | None for readers; `tf_admin` exists only for the publisher's session                     |
-| Analytics   | None; interaction counts are unstructured log lines without a reader id                  |
-| Trending    | An in-memory counter keyed by a 64-bit daily hash that is never stored                   |
-| Shelf       | `localStorage` only; leaves the device only in a link the reader copies                  |
-| Media       | jsDelivr sees the request, as any delivery network does — stated in `/privacy`           |
-| Submissions | The Worker forwards the link, not the reader's connection data; a fixed retention window |
+| Surface      | What it does                                                                               |
+| ------------ | ------------------------------------------------------------------------------------------ |
+| Fonts        | Self-hosted (`allo-font`); no Google Fonts, no font CDN                                    |
+| Scripts      | None from a third party; no pixels, no embeds, no players                                  |
+| Cookies      | None for readers; `tf_admin` exists only for the publisher's session                       |
+| Analytics    | None; interaction counts are unstructured log lines without a reader id                    |
+| Trending     | Daily counts in D1, keyed by a 64-bit daily hash that is deleted with the day              |
+| Search limit | 30 searches a minute per address, counted under a two-minute hash in KV, never the address |
+| Shelf        | `localStorage` only; leaves the device only in a link the reader copies                    |
+| Media        | jsDelivr sees the request, as any delivery network does — stated in `/privacy`             |
+| Submissions  | The Worker forwards the link, not the reader's connection data; a fixed retention window   |
 
 The full text, section by section, is `/privacy`. The prose version of the same facts is
 `/grounding`, which is also the page linked from the JSON-LD.
@@ -352,10 +382,49 @@ The full text, section by section, is `/privacy`. The prose version of the same 
 
 Bindings, from `wrangler.toml`:
 
-| Binding      | Type         | Used for                                                                          |
-| ------------ | ------------ | --------------------------------------------------------------------------------- |
-| `ARCHIVE_KV` | KV namespace | The `archive:v1` cache                                                            |
-| `IMAGES`     | Images       | Optional, Workers only; Pages does not accept the key and uses `cf.image` instead |
+| Binding       | Type         | Used for                                                                          |
+| ------------- | ------------ | --------------------------------------------------------------------------------- |
+| `ARCHIVE_KV`  | KV namespace | The `archive:v1` cache, search-limit counters, submission status records          |
+| `TRENDING_DB` | D1 database  | Today's Trending counts and client handles; without it, counts stay in memory     |
+| `IMAGES`      | Images       | Optional, Workers only; Pages does not accept the key and uses `cf.image` instead |
+
+Trending counts live in a D1 database. `wrangler.toml` already carries the project's
+`[[d1_databases]]` binding (`TRENDING_DB`), and the tables are created on first use, so there is
+no migration step. To use a database of your own (a fork, or another Cloudflare account), create
+it once:
+
+```sh
+bunx wrangler d1 create tweetfolio-trending
+```
+
+Then put the printed `database_id` into the block at the bottom of `wrangler.toml`:
+
+```toml
+[[d1_databases]]
+binding = "TRENDING_DB"
+database_name = "tweetfolio-trending"
+database_id = "<database_id>"
+```
+
+Run the command in a normal terminal on your own computer. The first time, Wrangler opens the
+browser and waits for the login callback on `localhost:8976`. If the browser ends on an error such
+as "localhost refused to connect", the command is running somewhere other than this computer (a
+cloud or chat terminal, a container, WSL) or the terminal was closed. In that case log in without
+that callback first:
+
+```sh
+bunx wrangler login --device   # open the printed link and enter the shown code
+bunx wrangler d1 create tweetfolio-trending
+```
+
+Alternatively, create the database on the [Cloudflare D1 page](https://dash.cloudflare.com/?to=/:account/workers/d1)
+(**Create**) and copy its Database ID from the database's page into `wrangler.toml`. No terminal
+login is needed for that. With a GitHub-connected Pages project, the push itself redeploys; only
+`wrangler pages deploy` needs the login.
+
+Then rebuild and redeploy (`bun run build`, then deploy) — the build bakes `wrangler.toml` into the
+Worker's generated config, so editing the file alone is not enough. Until the binding exists,
+Trending keeps working from each instance's memory as before.
 
 Without `NOTION_API_KEY` the site says it is not connected and shows one sample entry instead of an
 empty page. Local development keeps the values in an untracked `.env`.
