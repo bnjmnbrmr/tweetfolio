@@ -2680,6 +2680,11 @@ function Index() {
               <ul className="mt-8">
                 {visible.map((t) => {
                   const canPreview = !t.degraded && t.media !== null;
+                  const rowTrending = trending.has(t.id);
+                  const rowText = t.degraded ? "" : t.text;
+                  const rowAuthorClass = rowTrending
+                    ? "min-w-0 flex-1 sm:flex-none sm:max-w-[45%]"
+                    : "max-w-[45%] shrink-0";
                   const rowLit = lit?.id === t.id;
                   const rowLanded = rowLit && landed;
                   return (
@@ -2738,10 +2743,23 @@ function Index() {
                         }
                         className="absolute inset-0 rounded-lg focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-hidden"
                       />
-                      <div className="pointer-events-none relative flex items-center gap-2 px-3 py-3.5">
+                      {/* On a phone the Trending chip squeezes the post text to almost nothing
+                          in one line, so a marked row moves the text to its own full-width line
+                          and lets the author share the rest of the row with the chip, date and
+                          shelf, giving up space when the screen is narrow. From `sm` up everything
+                          fits on one line again. */}
+                      <div
+                        className={`pointer-events-none relative flex items-center px-3 py-3.5 ${
+                          rowTrending
+                            ? "flex-wrap gap-x-2 gap-y-1.5 sm:flex-nowrap sm:gap-y-2"
+                            : "gap-2"
+                        }`}
+                      >
                         {rowLanded ? <RollTag compact /> : null}
                         {t.degraded || !t.authorName ? (
-                          <span className="max-w-[45%] shrink-0 truncate text-[17px] text-foreground">
+                          <span
+                            className={`truncate text-[17px] text-foreground ${rowAuthorClass}`}
+                          >
                             Preview unavailable
                           </span>
                         ) : (
@@ -2749,15 +2767,23 @@ function Index() {
                             type="button"
                             onClick={() => setAuthor(t.authorHandle)}
                             title={`Only posts by ${t.authorName}`}
-                            className="group/author pointer-events-auto max-w-[45%] shrink-0 text-left text-[17px] text-foreground link-ink"
+                            className={`group/author pointer-events-auto text-left text-[17px] text-foreground link-ink ${rowAuthorClass}`}
                           >
                             <AuthorLabel name={t.authorName} handle={t.authorHandle} />
                           </button>
                         )}
-                        <span className="min-w-0 flex-1 truncate text-[17px] text-muted-foreground">
-                          {t.degraded ? "" : t.text}
+                        <span
+                          className={`min-w-0 truncate text-[17px] text-muted-foreground ${
+                            rowTrending
+                              ? rowText
+                                ? "order-last basis-full sm:order-none sm:basis-0 sm:grow"
+                                : "hidden flex-1 sm:block"
+                              : "flex-1"
+                          }`}
+                        >
+                          {rowText}
                         </span>
-                        {trending.has(t.id) ? <TrendingTag /> : null}
+                        {rowTrending ? <TrendingTag /> : null}
                         {/* Rendered only when there is a date: an empty box would add a gap of
                             its own and the row would stop reading as one evenly spaced line. */}
                         {t.date ? (
