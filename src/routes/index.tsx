@@ -867,17 +867,13 @@ const SUBMIT_EMAIL = "hi@bremlo.uk";
 
 /** Marks a post a lot of readers opened today. Not a claim that it is hot, only that
  *  people keep opening it — which is why the label says so. It wears the archive's own chip:
- *  the quiet muted block of the filter pills, sized to the shelf button beside it, with a flame
- *  in the site's link accent for the one thing the word alone does not draw. */
+ *  the quiet muted block of the filter pills, sized to the shelf button beside it, with a
+ *  solid flame in the text colour. The filled glyph is a deliberate exception to the
+ *  duotone icon set so the mark reads at a glance without an accent colour. */
 function TrendingTag() {
   return (
     <span className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md bg-muted pr-2.5 pl-2 text-xs leading-none font-bold text-foreground">
-      <Flame
-        size={13}
-        strokeWidth={2.25}
-        aria-hidden="true"
-        className="text-[color:var(--link-hover)]"
-      />
+      <Flame size={13} fill="currentColor" strokeWidth={1.5} aria-hidden="true" />
       Trending
     </span>
   );
