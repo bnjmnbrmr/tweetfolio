@@ -6,7 +6,7 @@
  * sides can read them — and so a rename is one edit rather than two that drift.
  */
 
-/** The owner's own copy of the post text, which the list teaser and the search read. */
+/** The owner's own copy of the post text, which the search and card descriptions read. */
 export const CONTENT_PROP_RE = /^(content|text|post|post ?text|tweet|caption|body|inhalt)$/i;
 
 /** The column `/admin` writes the resolved card into. One JSON value, not five columns. */

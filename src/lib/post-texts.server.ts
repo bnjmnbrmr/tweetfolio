@@ -3,7 +3,8 @@
  *
  * New rows are named after the author's @handle while the post's words live in a content column.
  * Rows written while the data source had no such column kept only the handle as their title, so
- * the list showed the handle again as the caption. This module fills that gap:
+ * the archive could read the handle as the post's words (the search and card descriptions use
+ * them; the list view never prints them). This module fills that gap:
  *
  *   1. a scan reads Notion and names the rows that have no post text yet (nothing else);
  *   2. one row at a time, the post's text is read from the preview endpoint, a `Content`

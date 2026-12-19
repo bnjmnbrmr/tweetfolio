@@ -283,7 +283,7 @@ async function addProperty(
 /**
  * The name of the content column, adding a `Content` rich-text property when the data source has
  * none. New rows put the author's handle in the title; without a content column their words
- * would have nowhere to go and the archive would have no caption to show or search.
+ * would have nowhere to go and the search and card descriptions would have no words to read.
  */
 export async function ensureContentProperty(source: DataSource): Promise<string> {
   return addProperty(
@@ -552,7 +552,7 @@ export function titleFor(handle: string, text: string): string {
  * The title holds the author's handle, not the post's text: rows are scanned by who made the post,
  * and a full post turns every title into a paragraph. The words are not dropped — where the data
  * source has a content/text/post column (the one the archive already prefers), they go there, so
- * the card teaser and the search keep working.
+ * the search and card descriptions keep working.
  *
  * Category and tags are the curator's pick in /admin, checked against the schema's own options so
  * a stale page cannot write a value the column no longer offers. The date is the day the row was

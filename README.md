@@ -121,9 +121,10 @@ property or a second checkbox is ignored, not merged.
 |              |              |              | that is only an `@handle` is never read as the post's words.                 |
 | `Link`       | URL          | yes          | The post. Any `url` property holding an x.com/twitter.com status link works. |
 | `Preview`    | Rich text    | for `/admin` | The published card: jsDelivr URLs of the downloaded media.                   |
-| `Content`    | Rich text    | no           | The post's words, read by the search and the list teaser. `/admin` adds a    |
-|              |              |              | `Content` column when the data source has none and writes them there         |
-|              |              |              | (`content`, `text`, `post`, `tweet`, … are accepted).                        |
+| `Content`    | Rich text    | no           | The post's words, read by the search and card descriptions. `/admin` adds    |
+|              |              |              | a `Content` column when the data source has none and writes them there       |
+|              |              |              | (`content`, `text`, `post`, `tweet`, … are accepted). The list view does     |
+|              |              |              | not print them.                                                              |
 | `Featured`   | Checkbox     | no           | Marks a post for the hero fan (`Pinned`/`Pin` accepted too).                 |
 | `Tags`       | Multi-select | no           | The card's tag row and the tags a reader can filter by. `/admin` offers      |
 |              |              |              | the options the column has; **+ new** adds one to the column.                |
@@ -202,7 +203,8 @@ two widths and the same quality, so re-publishing a post is not billed again.
 - **Filters** — category tabs and style tags, both read from Notion's own options.
 - **Search** — post text, author names, handles, tags and categories, forgiving a single typo. The
   only thing recorded about a search is how many characters were typed.
-- **Order and view** — curated order or newest first; grid or list. The list view previews a card
+- **Order and view** — curated order or newest first; grid or list. A list row names the author,
+  the Trending mark, the date and the shelf button, never the post's words, and previews a card
   under the pointer.
 - **Shelf** — saved post ids in `localStorage` (`tweetfolio.shelf`, up to 200). A shelf can be shared
   as `?shelf=id-…`, which is the only time it leaves the device.
@@ -293,12 +295,13 @@ disappearing; publishing it again refreshes the row and fills the card.
 ### Post texts
 
 Rows published before the `Content` column existed carry only the author's `@handle` as their
-title; the archive refuses that title as the caption, so those rows show no post text until the
-words are filled in. **Scan post texts** reads Notion and lists the rows without words; **Add N
-post texts** then reads each missing post's text from X and writes it into its row, one post per
-request so the page can show progress and no request exceeds the host's limits
-(`src/lib/post-texts.server.ts`). A `Content` rich-text column is added to the data source when
-none exists; the stored archive is dropped after each row so the next load already shows the words.
+title; the archive refuses that title as the post's words, and the list view never prints the
+words. Filling them in makes the search and card descriptions read the real post. **Scan post
+texts** reads Notion and lists the rows without words; **Add N post texts** then reads each
+missing post's text from X and writes it into its row, one post per request so the page can show
+progress and no request exceeds the host's limits (`src/lib/post-texts.server.ts`). A `Content`
+rich-text column is added to the data source when none exists; the stored archive is dropped after
+each row so the next load already reads the words.
 A row that already has text is left alone, and a failure is reported and left for the next run.
 A post can be only pictures or clips and have no words on X: its row gets a tick in the
 `No text on X` checkbox column (added when missing), and later scans skip ticked rows and count
