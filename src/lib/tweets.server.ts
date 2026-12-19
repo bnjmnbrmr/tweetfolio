@@ -57,6 +57,9 @@ const LOAD_CONCURRENCY = 8;
 // The Notion checkbox (featured / pinned / pin) marks a post the curator wants kept in
 // the hero fan; src/lib/hero.ts gives those posts a tile before the random draw.
 const FEATURED_PROP_RE = /^(featured|pinned|pin)$/i;
+// New rows are named after the author's @handle. That title is a label, not the post's words: a
+// handle-only title must never come back as the caption.
+const HANDLE_ONLY_RE = /^@[A-Za-z0-9_]{1,15}$/;
 // CONTENT_PROP_RE and PREVIEW_PROP_RE live in ./notion-props: the pipeline that writes a row and
 // the archive that reads it have to name the same columns.
 
@@ -122,7 +125,12 @@ export function rowFromPage(page: {
     // The link column is never the post's words, and neither is a text property that holds
     // nothing but a status URL.
     const text = v.trim();
-    if ((t === "rich_text" || t === "title") && text && !TWEET_URL_RE.test(text)) {
+    if (
+      (t === "rich_text" || t === "title") &&
+      text &&
+      !TWEET_URL_RE.test(text) &&
+      !(t === "title" && HANDLE_ONLY_RE.test(text))
+    ) {
       if (CONTENT_PROP_RE.test(name.trim())) {
         if (!named) named = text;
       } else if (text.length > longest.length) longest = text;

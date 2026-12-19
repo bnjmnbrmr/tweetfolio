@@ -117,11 +117,13 @@ property or a second checkbox is ignored, not merged.
 
 | Property     | Type         | Needed       | Read as                                                                      |
 | ------------ | ------------ | ------------ | ---------------------------------------------------------------------------- |
-| `Name`       | Title        | yes          | The card's title. `/admin` fills it with the author's `@handle`.             |
+| `Name`       | Title        | yes          | The card's title. `/admin` fills it with the author's `@handle`; a title     |
+|              |              |              | that is only an `@handle` is never read as the post's words.                 |
 | `Link`       | URL          | yes          | The post. Any `url` property holding an x.com/twitter.com status link works. |
 | `Preview`    | Rich text    | for `/admin` | The published card: jsDelivr URLs of the downloaded media.                   |
-| `Content`    | Rich text    | no           | The post's words, read by the search and the list teaser. `/admin` writes    |
-|              |              |              | them when the column exists (`content`, `text`, `post`, `tweet`, …).         |
+| `Content`    | Rich text    | no           | The post's words, read by the search and the list teaser. `/admin` adds a    |
+|              |              |              | `Content` column when the data source has none and writes them there         |
+|              |              |              | (`content`, `text`, `post`, `tweet`, … are accepted).                        |
 | `Featured`   | Checkbox     | no           | Marks a post for the hero fan (`Pinned`/`Pin` accepted too).                 |
 | `Tags`       | Multi-select | no           | The card's tag row and the tags a reader can filter by. `/admin` offers      |
 |              |              |              | the options the column has; **+ new** adds one to the column.                |
@@ -272,8 +274,9 @@ changing that line and nothing else.
    A name that already exists, whatever the case, is reported instead of being added again.
    The server resolves the link, downloads every picture or clip, commits under
    `media/<author>/<post>/` and writes the jsDelivr URLs into `Preview`. The title is the author's
-   `@handle` (the post's words go into a content column when the database has one), the picked
-   category and tags are written, and `Added date` is stamped with today in UTC.
+   `@handle`, the post's words go into the `Content` column (added to the data source when none
+   exists yet), the picked category and tags are written, and `Added date` is stamped with today
+   in UTC.
 
    **Publishing a link that is already in the data source updates that row in place** — no second
    row is created, so no card is drawn twice. The existing category, tags and `Added date` stay
@@ -286,6 +289,22 @@ changing that line and nothing else.
 
 A row that predates `/admin` and has no stored card renders as “Preview unavailable” rather than
 disappearing; publishing it again refreshes the row and fills the card.
+
+### Post texts
+
+Rows published before the `Content` column existed carry only the author's `@handle` as their
+title; the archive refuses that title as the caption, so those rows show no post text until the
+words are filled in. **Scan post texts** reads Notion and lists the rows without words; **Add N
+post texts** then reads each missing post's text from X and writes it into its row, one post per
+request so the page can show progress and no request exceeds the host's limits
+(`src/lib/post-texts.server.ts`). A `Content` rich-text column is added to the data source when
+none exists; the stored archive is dropped after each row so the next load already shows the words.
+A row that already has text is left alone, and a failure is reported and left for the next run.
+
+The same job runs once from a terminal with `bun run backfill:text` (`scripts/backfill-text.ts`).
+It needs `NOTION_API_KEY` in the environment (`NOTION_DATA_SOURCE_ID` is read from `wrangler.toml`
+when it is not set); no GitHub token is needed because no file changes. A failed post is listed at
+the end and the command exits non-zero — run it again to retry.
 
 ### Small copies
 

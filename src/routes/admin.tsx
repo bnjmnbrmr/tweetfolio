@@ -93,6 +93,16 @@ type SmallResult = {
   updated: boolean;
 };
 
+/** What the post-text scan found: rows whose words are missing. */
+type TextScan = {
+  posts: { id: string; pageId: string; link: string }[];
+  entries: number;
+  hasContent: boolean;
+};
+
+/** What adding one post's text did. */
+type TextResult = { id: string; link: string; updated: boolean };
+
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 const smallCopies = (count: number) => `${count} small ${count === 1 ? "copy" : "copies"}`;
 
@@ -134,6 +144,8 @@ function AdminPage() {
     | "tag"
     | "small-scan"
     | "small-run"
+    | "text-scan"
+    | "text-run"
     | null
   >(null);
   const [published, setPublished] = useState<Published | null>(null);
@@ -150,6 +162,15 @@ function AdminPage() {
   } | null>(null);
   const [smallSummary, setSmallSummary] = useState<string | null>(null);
   const [smallProblems, setSmallProblems] = useState<string[]>([]);
+  const [textScan, setTextScan] = useState<TextScan | null>(null);
+  const [textProgress, setTextProgress] = useState<{
+    done: number;
+    total: number;
+    updated: number;
+    failed: number;
+  } | null>(null);
+  const [textSummary, setTextSummary] = useState<string | null>(null);
+  const [textProblems, setTextProblems] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   /* The options the data source offers, read with the session check: the form can only pick a
    * category or tag Notion already knows, because a select cannot be set to a value it lacks. */
@@ -350,6 +371,71 @@ function AdminPage() {
         .join(" "),
     );
     setSmallProblems([
+      ...problems.slice(0, 10),
+      ...(problems.length > 10 ? [`…and ${problems.length - 10} more.`] : []),
+    ]);
+  }
+
+  async function scanText() {
+    setBusy("text-scan");
+    setError(null);
+    setTextScan(null);
+    setTextSummary(null);
+    setTextProblems([]);
+    try {
+      const data = await send({ action: "text-scan" });
+      setTextScan(data["texts"] as TextScan);
+    } catch (problem) {
+      setError(problem instanceof Error ? problem.message : String(problem));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function runText() {
+    if (!textScan || textScan.posts.length === 0) return;
+    setBusy("text-run");
+    setError(null);
+    setTextSummary(null);
+    setTextProblems([]);
+    const total = textScan.posts.length;
+    let updated = 0;
+    let unchanged = 0;
+    let failed = 0;
+    const problems: string[] = [];
+    setTextProgress({ done: 0, total, updated: 0, failed: 0 });
+    try {
+      for (const [index, post] of textScan.posts.entries()) {
+        try {
+          const data = await send({ action: "text-run", id: post.id, pageId: post.pageId });
+          const result = data["texts"] as TextResult;
+          if (result.updated) updated += 1;
+          else unchanged += 1;
+        } catch (problem) {
+          failed += 1;
+          problems.push(
+            `${post.link}: ${problem instanceof Error ? problem.message : String(problem)}`,
+          );
+        }
+        setTextProgress({ done: index + 1, total, updated, failed });
+      }
+    } finally {
+      setBusy(null);
+      setTextProgress(null);
+    }
+    setTextScan(null);
+    setTextSummary(
+      [
+        `Added post text to ${updated} of ${total} ${total === 1 ? "post" : "posts"}.`,
+        unchanged > 0
+          ? `${plural(unchanged, "post")} already ${unchanged === 1 ? "had its" : "had their"} text.`
+          : "",
+        problems.length > 0 ? `${plural(problems.length, "problem")}:` : "",
+      ]
+        .filter(Boolean)
+        .join(" "),
+    );
+    setTextProblems([
       ...problems.slice(0, 10),
       ...(problems.length > 10 ? [`…and ${problems.length - 10} more.`] : []),
     ]);
@@ -789,6 +875,77 @@ function AdminPage() {
                   {smallProblems.length > 0 ? (
                     <ul className="mt-2 space-y-1">
                       {smallProblems.map((problem, index) => (
+                        <li key={index} className="break-words">
+                          {problem}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+
+            <div className="mt-12 border-t border-border/70 pt-5">
+              <h2 className="text-lg font-medium text-foreground">Post texts</h2>
+              <p className="mt-2 leading-relaxed">
+                Some earlier rows only carry their author&apos;s @handle as the title, so the list
+                showed the handle again instead of the post&apos;s words. Scanning reads Notion and
+                changes nothing. Adding texts creates a Content column when the data source has
+                none, reads each missing post text from X and writes it into the row.
+              </p>
+              <div className="mt-4 flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={scanText}
+                  disabled={busy !== null}
+                  className={QUIET_BUTTON}
+                >
+                  {busy === "text-scan" ? "Scanning…" : "Scan post texts"}
+                </button>
+                {textScan && textScan.posts.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={runText}
+                    disabled={busy !== null}
+                    className={BUTTON}
+                  >
+                    {busy === "text-run"
+                      ? "Adding texts…"
+                      : `Add ${plural(textScan.posts.length, "post text")}`}
+                  </button>
+                ) : null}
+              </div>
+              {textScan ? (
+                <div className="mt-3 text-sm">
+                  <p>
+                    {textScan.posts.length === 0
+                      ? textScan.entries === 0
+                        ? "No posts found in Notion."
+                        : textScan.entries === 1
+                          ? "The one entry already has its post text."
+                          : `All ${textScan.entries} entries already have their post texts.`
+                      : `${plural(textScan.posts.length, "post")} ${textScan.posts.length === 1 ? "has" : "have"} no post text yet.`}
+                  </p>
+                  {textScan.posts.length > 0 && !textScan.hasContent ? (
+                    <p className="mt-1 text-muted-foreground">
+                      The data source has no content column yet; adding texts creates a Content
+                      column.
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
+              {textProgress ? (
+                <p className="mt-3 text-sm" role="status">
+                  Adding post texts… {textProgress.done} of {textProgress.total} posts
+                  {textProgress.failed > 0 ? ` · ${plural(textProgress.failed, "problem")}` : ""}
+                </p>
+              ) : null}
+              {textSummary ? (
+                <div className="mt-3 text-sm">
+                  <p>{textSummary}</p>
+                  {textProblems.length > 0 ? (
+                    <ul className="mt-2 space-y-1">
+                      {textProblems.map((problem, index) => (
                         <li key={index} className="break-words">
                           {problem}
                         </li>

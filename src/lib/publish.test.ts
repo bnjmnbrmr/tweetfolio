@@ -2,10 +2,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { forgetDataSource } from "@/lib/notion-source.server";
 import {
+  ensureContentProperty,
   existingPages,
   fetchPost,
   pageParent,
   planOption,
+  POST_TEXT_LIMIT,
   PREVIEW_CHAR_LIMIT,
   previewContent,
   publish,
@@ -84,6 +86,10 @@ describe("titleFor", () => {
 
   it("falls back to the words when the author could not be read", () => {
     expect(titleFor("", "A quiet onboarding flow")).toBe("A quiet onboarding flow");
+  });
+
+  it("keeps a long fallback title within Notion's rich-text ceiling", () => {
+    expect(titleFor("", "a".repeat(2500))).toHaveLength(POST_TEXT_LIMIT);
   });
 });
 
@@ -349,7 +355,7 @@ describe("publish", () => {
     forgetDataSource();
   };
 
-  function stubPublish(options: { pages: unknown[]; tree?: string[] }) {
+  function stubPublish(options: { pages: unknown[]; tree?: string[]; schema?: unknown }) {
     const calls: { method: string; url: string; body: Record<string, unknown> | null }[] = [];
     const json = (value: unknown) =>
       new Response(JSON.stringify(value), {
@@ -366,7 +372,8 @@ describe("publish", () => {
             ? (JSON.parse(init.body) as Record<string, unknown>)
             : null;
         calls.push({ method, url, body });
-        if (url === `https://api.notion.com/v1/data_sources/${SOURCE_ID}`) return json(schema);
+        if (url === `https://api.notion.com/v1/data_sources/${SOURCE_ID}`)
+          return json(options.schema ?? schema);
         if (url === `https://api.notion.com/v1/data_sources/${SOURCE_ID}/query`) {
           return json({ results: options.pages, has_more: false });
         }
@@ -493,5 +500,92 @@ describe("publish", () => {
     expect(properties["Added date"]).toEqual({ date: { start: expect.any(String) } });
     expect(properties["Category"]).toEqual({ select: { name: "UI" } });
     expect(properties["Tags"]).toEqual({ multi_select: [{ name: "Minimal" }] });
+  });
+
+  it("adds a Content column when the data source has none, so the words are kept", async () => {
+    env();
+    const { Content: _content, ...withoutContent } = schema.properties;
+    const calls = stubPublish({
+      pages: [],
+      schema: { ...schema, properties: withoutContent },
+    });
+
+    await publish("https://x.com/studio/status/888");
+
+    const schemaPatch = calls.find(
+      (call) =>
+        call.method === "PATCH" &&
+        call.url === `https://api.notion.com/v1/data_sources/${SOURCE_ID}`,
+    );
+    expect(schemaPatch?.body).toEqual({ properties: { Content: { rich_text: {} } } });
+    const created = calls.find(
+      (call) => call.method === "POST" && call.url === "https://api.notion.com/v1/pages",
+    );
+    const properties = created?.body?.["properties"] as Record<string, unknown>;
+    expect(properties["Content"]).toEqual({
+      rich_text: [{ type: "text", text: { content: "A quiet onboarding flow" } }],
+    });
+  });
+});
+
+describe("ensureContentProperty", () => {
+  const SOURCE_ID = "2f26ee68-df30-4251-aad4-8ddc420cba3d";
+  const source: DataSource = {
+    id: SOURCE_ID,
+    title: "Name",
+    link: "Link",
+    preview: "Preview",
+    options: { categories: [], tags: [] },
+  };
+  const json = (value: unknown) =>
+    new Response(JSON.stringify(value), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it("keeps an existing content column, whatever its name", async () => {
+    vi.stubEnv("NOTION_API_KEY", "test-notion");
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    await expect(ensureContentProperty({ ...source, content: "Text" })).resolves.toBe("Text");
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("adds a Content rich-text column when the data source has none", async () => {
+    vi.stubEnv("NOTION_API_KEY", "test-notion");
+    const calls: { method: string; url: string; body: unknown }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+        calls.push({
+          method: init?.method ?? "GET",
+          url: String(input),
+          body: typeof init?.body === "string" ? JSON.parse(init.body) : null,
+        });
+        return json({ id: SOURCE_ID });
+      }),
+    );
+    await expect(ensureContentProperty(source)).resolves.toBe("Content");
+    expect(calls).toEqual([
+      {
+        method: "PATCH",
+        url: `https://api.notion.com/v1/data_sources/${SOURCE_ID}`,
+        body: { properties: { Content: { rich_text: {} } } },
+      },
+    ]);
+  });
+
+  it("says how to fix it when Notion refuses to add the column", async () => {
+    vi.stubEnv("NOTION_API_KEY", "test-notion");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("restricted", { status: 403 })),
+    );
+    await expect(ensureContentProperty(source)).rejects.toThrow(/Content column.*403.*Content/);
   });
 });

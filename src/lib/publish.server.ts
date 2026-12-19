@@ -242,6 +242,33 @@ export async function dataSource(): Promise<DataSource> {
   return source;
 }
 
+/** The rich-text column the words live in. */
+export const CONTENT_COLUMN_NAME = "Content";
+
+/**
+ * The name of the content column, adding a `Content` rich-text property when the data source has
+ * none. New rows put the author's handle in the title; without a content column their words
+ * would have nowhere to go and the archive would have no caption to show or search.
+ */
+export async function ensureContentProperty(source: DataSource): Promise<string> {
+  if (source.content) return source.content;
+  try {
+    await notion(`/data_sources/${source.id}`, {
+      method: "PATCH",
+      body: JSON.stringify({
+        properties: { [CONTENT_COLUMN_NAME]: { rich_text: {} } },
+      }),
+    });
+  } catch (error) {
+    throw new Error(
+      `Could not add a Content column to the Notion data source (${
+        error instanceof Error ? error.message : String(error)
+      }). Add a rich-text column named "Content" in Notion, or let the integration update the database.`,
+    );
+  }
+  return CONTENT_COLUMN_NAME;
+}
+
 export type OptionKind = "category" | "tag";
 
 /**
@@ -459,6 +486,9 @@ export function richTextProperty(content: string): Record<string, unknown> {
   return { rich_text: [{ type: "text", text: { content } }] };
 }
 
+/** Notion keeps 2,000 characters in one rich-text value; staying below leaves room for its wrapper. */
+export const POST_TEXT_LIMIT = 1900;
+
 /** What the curator picked in /admin; nothing means the row says nothing about it. */
 export type PublishChoices = { category?: string | undefined; tags?: string[] | undefined };
 
@@ -466,7 +496,7 @@ export type PublishChoices = { category?: string | undefined; tags?: string[] | 
  *  be read falls back to its words rather than to an empty title. */
 export function titleFor(handle: string, text: string): string {
   const clean = handle.trim().replace(/^@/, "");
-  return clean ? `@${clean}` : text.trim().slice(0, 1900);
+  return clean ? `@${clean}` : text.trim().slice(0, POST_TEXT_LIMIT);
 }
 
 /**
@@ -510,7 +540,8 @@ export function rowProperties(input: {
     [source.preview as string]: richTextProperty(preview),
   };
 
-  if (source.content) properties[source.content] = richTextProperty(text.trim().slice(0, 1900));
+  if (source.content)
+    properties[source.content] = richTextProperty(text.trim().slice(0, POST_TEXT_LIMIT));
 
   if (choices.category && source.category) {
     if (!source.options.categories.includes(choices.category)) {
@@ -605,6 +636,9 @@ export async function publish(link: string, choices: PublishChoices = {}): Promi
   const resolved = await resolvePreview(link);
   // Before the files go up: a record that cannot be stored must not leave media behind.
   const record = previewContent(resolved.preview);
+  // The column is ensured only after the link resolved, and before any file is committed, so a
+  // schema refusal cannot leave media behind without a row that names it.
+  const content = await ensureContentProperty(source);
 
   /* Which files of this post are already in the repository, so an unchanged picture is not
    * committed again and a replaced one can be removed once the row points at its successor. */
@@ -617,7 +651,7 @@ export async function publish(link: string, choices: PublishChoices = {}): Promi
   );
 
   const properties = rowProperties({
-    source,
+    source: { ...source, content },
     handle: resolved.preview.authorHandle,
     link: resolved.link,
     preview: record,

@@ -6,7 +6,7 @@ import { isVisualPost, rowFromPage } from "@/lib/tweets.server";
 /* The writer and the reader have to agree on the row, or a published post is a 200 with no card
  * on the wall. This is the shape /admin writes, read back. */
 describe("a row as /admin writes it", () => {
-  it("reads back with its link, card, words in the title, tags and date", () => {
+  it("reads back with its link, card, words, tags and date", () => {
     const record = previewContent({
       items: [
         {
@@ -25,6 +25,7 @@ describe("a row as /admin writes it", () => {
     const row = rowFromPage({
       properties: {
         Name: { type: "title", title: [{ plain_text: "@studio" }] },
+        Content: { type: "rich_text", rich_text: [{ plain_text: "A quiet onboarding flow" }] },
         Link: { type: "url", url: "https://x.com/studio/status/123" },
         Preview: { type: "rich_text", rich_text: [{ plain_text: record }] },
         "Added date": { type: "date", date: { start: "2026-12-06" } },
@@ -33,7 +34,7 @@ describe("a row as /admin writes it", () => {
       },
     });
     expect(row?.id).toBe("123");
-    expect(row?.text).toBe("@studio");
+    expect(row?.text).toBe("A quiet onboarding flow");
     expect(row?.tags).toEqual(["Minimal"]);
     expect(row?.date).toBe("2026-12-06");
     expect(row?.preview?.items[0]?.src).toBe("https://cdn.jsdelivr.net/x.webp");
@@ -76,6 +77,37 @@ describe("rowFromPage", () => {
       }),
     );
     expect(row?.text).toBe("The post itself.");
+  });
+
+  it("never takes a title that is only an @handle as the post's words", () => {
+    const row = rowFromPage(
+      page({
+        Link: link,
+        Name: { type: "title", title: [{ plain_text: "@studio" }] },
+      }),
+    );
+    expect(row?.text).toBe("");
+  });
+
+  it("still takes the content column when the title is only an @handle", () => {
+    const row = rowFromPage(
+      page({
+        Link: link,
+        Name: { type: "title", title: [{ plain_text: "@studio" }] },
+        Content: rich("The post itself."),
+      }),
+    );
+    expect(row?.text).toBe("The post itself.");
+  });
+
+  it("keeps a title that holds real words as the fallback caption", () => {
+    const row = rowFromPage(
+      page({
+        Link: link,
+        Name: { type: "title", title: [{ plain_text: "A quiet onboarding flow" }] },
+      }),
+    );
+    expect(row?.text).toBe("A quiet onboarding flow");
   });
 
   it("falls back to the longest text that is not the link", () => {

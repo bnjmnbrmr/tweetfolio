@@ -8,6 +8,7 @@ import {
   scanEntry,
   scanLeftovers,
 } from "@/lib/cleanup.server";
+import { fillPostText, scanPostTexts } from "@/lib/post-texts.server";
 import { statusId } from "@/lib/tweet-link";
 import { addOption, dataSource, publish } from "@/lib/publish.server";
 import { fillSmallCopies, scanSmallCopies } from "@/lib/small-copies.server";
@@ -139,6 +140,34 @@ export const Route = createFileRoute("/admin/api")({
             }
             return Response.json(
               { small: await fillSmallCopies({ id: body.id, pageId: body.pageId }) },
+              { headers: { "cache-control": "no-store" } },
+            );
+          }
+
+          // Real post texts for rows that only carry their author's @handle as the title: the
+          // scan only reads Notion; the run handles one post per request so the page can show
+          // progress and each request stays under the host's limits.
+          if (body.action === "text-scan") {
+            return Response.json(
+              { texts: await scanPostTexts() },
+              { headers: { "cache-control": "no-store" } },
+            );
+          }
+
+          if (body.action === "text-run") {
+            if (
+              typeof body.id !== "string" ||
+              !/^\d{1,25}$/.test(body.id) ||
+              typeof body.pageId !== "string" ||
+              body.pageId === ""
+            ) {
+              return Response.json(
+                { error: "Say which post row to fill." },
+                { status: 400, headers: { "cache-control": "no-store" } },
+              );
+            }
+            return Response.json(
+              { texts: await fillPostText({ id: body.id, pageId: body.pageId }) },
               { headers: { "cache-control": "no-store" } },
             );
           }

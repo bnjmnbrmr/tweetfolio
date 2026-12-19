@@ -28,7 +28,7 @@ import {
   mediaPathFromUrl,
   mediaRawUrl,
 } from "./media-path";
-import { NOTION, NOTION_VERSION } from "./notion-source.server";
+import { hostedRows, notionFetch, type NotionPage } from "./notion-data.server";
 import { serializePreview, type Preview, type PreviewMedia } from "./preview-record";
 import {
   dataSource,
@@ -40,59 +40,6 @@ import { IMAGE_SMALL_WIDTH } from "./responsive";
 import { forgetArchive, rowFromPage } from "./tweets.server";
 
 const TIMEOUT_MS = 60_000;
-const PAGE_SIZE = 100;
-/** Twenty pages of a hundred rows: far past a curated archive, and a stop rather than a hang. */
-const MAX_PAGES = 20;
-
-type NotionPage = { id?: string; properties?: Record<string, Record<string, unknown>> };
-
-type NotionAnswer = NotionPage & {
-  results?: NotionPage[];
-  has_more?: boolean;
-  next_cursor?: string | null;
-};
-
-async function notion(path: string, init: RequestInit = {}): Promise<NotionAnswer> {
-  const token = process.env["NOTION_API_KEY"];
-  if (!token) throw new Error("NOTION_API_KEY is not set.");
-  const response = await fetch(`${NOTION}${path}`, {
-    ...init,
-    headers: {
-      authorization: `Bearer ${token}`,
-      "notion-version": NOTION_VERSION,
-      "content-type": "application/json",
-      ...(init.headers ?? {}),
-    },
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-  });
-  const body = await response.text();
-  if (!response.ok) throw new Error(`Notion answered ${response.status}: ${body.slice(0, 300)}`);
-  return body ? (JSON.parse(body) as NotionAnswer) : {};
-}
-
-type HostedRow = { pageId: string; row: NonNullable<ReturnType<typeof rowFromPage>> };
-
-/** Every row of the data source that names a post, with its Notion page id. */
-async function hostedRows(source: DataSource): Promise<HostedRow[]> {
-  const rows: HostedRow[] = [];
-  let cursor: string | undefined;
-  for (let page = 0; page < MAX_PAGES; page += 1) {
-    const body: Record<string, unknown> = { page_size: PAGE_SIZE };
-    if (cursor) body["start_cursor"] = cursor;
-    const answer = await notion(`/data_sources/${source.id}/query`, {
-      method: "POST",
-      body: JSON.stringify(body),
-    });
-    for (const row of answer.results ?? []) {
-      if (!row.id) continue;
-      const parsed = rowFromPage(row);
-      if (parsed) rows.push({ pageId: row.id, row: parsed });
-    }
-    if (!answer.has_more || !answer.next_cursor) break;
-    cursor = answer.next_cursor;
-  }
-  return rows;
-}
 
 /** The 4:3 size `parsePreview` gives a picture whose stored record never named one. */
 const UNKNOWN_PHOTO_SIZE = { width: 4, height: 3 };
@@ -282,7 +229,7 @@ export async function fillSmallCopies(
   makeSmall: SmallEncoder = encodeSmallInCloudflare,
 ): Promise<SmallResult> {
   const source = await dataSource();
-  const page = await notion(`/pages/${target.pageId}`);
+  const page = await notionFetch(`/pages/${target.pageId}`);
   const row = rowFromPage(page);
   if (!row) throw new Error("That Notion row is gone or no longer names a post. Scan again.");
   if (row.id !== target.id) {
@@ -379,7 +326,7 @@ export async function fillSmallCopies(
   }
 
   const commits = await commitMedia(files, `Add small copies for ${row.url}`);
-  await notion(`/pages/${target.pageId}`, {
+  await notionFetch(`/pages/${target.pageId}`, {
     method: "PATCH",
     body: JSON.stringify({
       properties: { [source.preview as string]: richTextProperty(record) },
