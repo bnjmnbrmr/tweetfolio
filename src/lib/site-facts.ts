@@ -30,8 +30,8 @@ export const SITE_CONTACT = "hi@bremlo.uk";
 
 /** The accounts that are the same person. Only identity references belong here. */
 export const SITE_PROFILES = [
-  { label: "X", href: "https://x.com/bremlo_" },
-  { label: "GitHub", href: "https://github.com/thisisbremlo" },
+  { label: "X", href: "https://x.com/bnjmnbrmr" },
+  { label: "GitHub", href: "https://github.com/bnjmnbrmr" },
   { label: "Behance", href: "https://www.behance.net/bremlo" },
   { label: "LinkedIn", href: "https://www.linkedin.com/in/benjamin-michael-bremer/" },
 ] as const;

@@ -925,8 +925,8 @@ const SOCIALS = [
     Icon: LinkedinIcon,
   },
   { label: "Behance", href: "https://www.behance.net/bremlo", Icon: BehanceIcon },
-  { label: "GitHub", href: "https://github.com/thisisbremlo", Icon: GithubIcon },
-  { label: "X", href: "https://x.com/bremlo_", Icon: XIcon },
+  { label: "GitHub", href: "https://github.com/bnjmnbrmr", Icon: GithubIcon },
+  { label: "X", href: "https://x.com/bnjmnbrmr", Icon: XIcon },
 ] as const;
 
 /* studenta has no favicon anyone can fetch: its host answers every icon path with a Cloudflare

@@ -130,7 +130,7 @@ export function GroundingPage() {
             ))}
             . The code and the sponsor list are public in the{" "}
             <a
-              href="https://github.com/thisisbremlo/tweetfolio"
+              href="https://github.com/bnjmnbrmr/tweetfolio"
               target="_blank"
               rel="noreferrer"
               className={LINK}

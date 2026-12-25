@@ -11,7 +11,7 @@
  * a file it was not given: the tree is based on the branch's current tree and only adds paths.
  */
 const API = "https://api.github.com";
-const REPO = "thisisbremlo/tweetfolio";
+const REPO = "bnjmnbrmr/tweetfolio";
 const BRANCH = "main";
 /** GitHub takes a 100 MB file; staying well below keeps one slow upload from failing a package. */
 const MAX_BATCH_BYTES = 8 * 1024 * 1024;

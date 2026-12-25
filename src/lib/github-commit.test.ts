@@ -63,7 +63,7 @@ describe("commitMedia", () => {
       "fetch",
       vi.fn(async (url: string) => {
         asked.push(url);
-        const path = url.replace("https://api.github.com/repos/thisisbremlo/tweetfolio", "");
+        const path = url.replace("https://api.github.com/repos/bnjmnbrmr/tweetfolio", "");
         if (!(path in answers)) throw new Error(`unexpected GitHub request: ${url}`);
         return {
           ok: true,
@@ -75,7 +75,7 @@ describe("commitMedia", () => {
 
     await expect(commitMedia([file("1-photo.jpg", 10)], "Add media")).resolves.toBe(1);
     expect(
-      asked.every((url) => url.startsWith("https://api.github.com/repos/thisisbremlo/tweetfolio/")),
+      asked.every((url) => url.startsWith("https://api.github.com/repos/bnjmnbrmr/tweetfolio/")),
     ).toBe(true);
   });
 });

@@ -38,7 +38,7 @@ const card = (items: Preview["items"], authorName = "Studio"): Preview => ({
 /** What a full carousel of hosted pictures actually looks like. */
 const hosted = (position: number) =>
   photo(
-    `https://cdn.jsdelivr.net/gh/thisisbremlo/tweetfolio@main/media/studio/1893456789012345678/${position}-photo-9f2c1a4b.jpg`,
+    `https://cdn.jsdelivr.net/gh/bnjmnbrmr/tweetfolio@main/media/studio/1893456789012345678/${position}-photo-9f2c1a4b.jpg`,
   );
 
 const source: DataSource = {

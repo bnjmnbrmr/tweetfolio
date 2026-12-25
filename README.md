@@ -90,7 +90,7 @@ the delivery network that serves the media.
 | `/terms`                                        | Page    | Terms of use                                                                |
 | `/admin`                                        | Page    | Publisher-only: paste a link, pick category and tags, write the row,        |
 |                                                 |         | sweep up media whose entry left Notion                                      |
-| `/admin/auth`                                   | Handler | GitHub OAuth callback (only `thisisbremlo` is accepted)                     |
+| `/admin/auth`                                   | Handler | GitHub OAuth callback (only `bnjmnbrmr` is accepted)                     |
 | `/admin/api`                                    | Handler | Admin actions used by the page                                              |
 | `/submit.api`                                   | Handler | Same-origin door for the submission form                                    |
 | `/robots.txt`                                   | Handler | Allows every crawler, declares Content Signals, names the sitemap           |
@@ -267,7 +267,7 @@ changing that line and nothing else.
 
 `/admin` is the only way a post enters the archive, and the only place that talks to X.
 
-1. **Sign in with GitHub.** The callback is `<origin>/admin/auth`, and only the login `thisisbremlo`
+1. **Sign in with GitHub.** The callback is `<origin>/admin/auth`, and only the login `bnjmnbrmr`
    is accepted — anyone else is refused before a session exists. The session is a signed cookie
    (`tf_admin`, 7 days, HttpOnly, Secure, SameSite=Lax) signed with the OAuth client secret.
 2. **Paste the post link, pick a category and tags.** The form offers only the options the data

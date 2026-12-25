@@ -25,7 +25,7 @@ export const MEDIA_ROOT = "media";
 
 /** The repository and branch that hold `media/`, and the two ways to read a file: jsDelivr for
  *  the site, raw GitHub for a server that needs the bytes themselves. */
-export const MEDIA_REPO = "thisisbremlo/tweetfolio";
+export const MEDIA_REPO = "bnjmnbrmr/tweetfolio";
 export const MEDIA_BRANCH = "main";
 export const MEDIA_CDN_BASE = `https://cdn.jsdelivr.net/gh/${MEDIA_REPO}@${MEDIA_BRANCH}`;
 export const MEDIA_RAW_BASE = `https://raw.githubusercontent.com/${MEDIA_REPO}/${MEDIA_BRANCH}`;

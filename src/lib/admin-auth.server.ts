@@ -11,7 +11,7 @@
  * after a week. Same-site, HttpOnly and Secure, so a script on another origin cannot read it.
  */
 
-export const ADMIN_LOGIN = "thisisbremlo";
+export const ADMIN_LOGIN = "bnjmnbrmr";
 export const SESSION_COOKIE = "tf_admin";
 
 /** A week: long enough to not re-authorise daily, short enough that a lost laptop expires. */

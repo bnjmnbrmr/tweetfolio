@@ -383,7 +383,7 @@ describe("webpSize", () => {
 
 describe("encodeSmallInCloudflare", () => {
   const mainPath = "media/studio/777/photo-11111111.webp";
-  const raw = `https://raw.githubusercontent.com/thisisbremlo/tweetfolio/main/${mainPath}`;
+  const raw = `https://raw.githubusercontent.com/bnjmnbrmr/tweetfolio/main/${mainPath}`;
 
   const image = (bytes: Uint8Array) =>
     new Response(bytes.buffer as ArrayBuffer, { headers: { "content-type": "image/webp" } });
