@@ -15,7 +15,8 @@
     "test:watch": "vitest",
     "sponsors:cards": "bun scripts/sponsors-cards.ts",
     "backfill:small": "bun scripts/backfill-small.ts",
-    "backfill:text": "bun scripts/backfill-text.ts"
+    "backfill:text": "bun scripts/backfill-text.ts",
+    "announce": "bun scripts/announce.ts"
   },
   "overrides": {
     "rolldown": "1.2.1",

@@ -90,7 +90,7 @@ the delivery network that serves the media.
 | `/terms`                                        | Page    | Terms of use                                                                |
 | `/admin`                                        | Page    | Publisher-only: paste a link, pick category and tags, write the row,        |
 |                                                 |         | sweep up media whose entry left Notion                                      |
-| `/admin/auth`                                   | Handler | GitHub OAuth callback (only `bnjmnbrmr` is accepted)                     |
+| `/admin/auth`                                   | Handler | GitHub OAuth callback (only `bnjmnbrmr` is accepted)                        |
 | `/admin/api`                                    | Handler | Admin actions used by the page                                              |
 | `/submit.api`                                   | Handler | Same-origin door for the submission form                                    |
 | `/robots.txt`                                   | Handler | Allows every crawler, declares Content Signals, names the sitemap           |
@@ -518,6 +518,7 @@ bun run dev        # http://localhost:5173 — pass --port to change it
 | `bun run format` | Prettier over the repository |
 | `bun run sponsors:cards` | Snapshots each sponsor's `og:image` into `public/sponsors` |
 | `bun run backfill:small` | Adds missing 1200px copies to older posts (needs Notion and GitHub keys) |
+| `bun run announce` | Drafts the X announcement for a published batch, tagging its six biggest authors |
 
 ---
 
