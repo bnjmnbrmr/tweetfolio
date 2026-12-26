@@ -39,7 +39,7 @@ function PrivacyPage() {
             {SITE_NAME} has no accounts for readers, no tracking cookies and no analytics product.
             This page says exactly what the site processes, where it goes and how long it stays —
             including the parts that talk to a third party: the form that sends a post suggestion
-            and the support badge at the top of the archive.
+            and the support link at the top of the archive.
           </p>
           <p>
             If you only read the archive, the site sets no cookie on your device and keeps no
@@ -265,10 +265,9 @@ function PrivacyPage() {
           nothing from it: the picture you see is the archive's own copy.
         </p>
         <p>
-          One picture comes from outside: the small support badge at the top of the archive is
-          loaded from <Ext href="https://buymeatokens.com/">buymeatokens.com</Ext>. That server sees
-          your IP address and browser headers like any server does; clicking the badge opens its
-          site under its own policy. The site works the same with the badge blocked.
+          The support link at the top of the archive points to{" "}
+          <Ext href="https://buymeatokens.com/">buymeatokens.com</Ext>. The page loads nothing from
+          that site; only a click opens it, under its own policy.
         </p>
       </LegalSection>
 
@@ -402,7 +401,7 @@ function PrivacyPage() {
           providers the site needs to work: Cloudflare for hosting, the archive cache, the search
           counter and the Trending database, GitHub for the repository and the publisher's sign-in,
           Notion for the post database, jsDelivr for media delivery, the submission service for a
-          suggested link, buymeatokens.com for the support badge picture, and the publisher's email
+          suggested link, buymeatokens.com when you open the support link, and the publisher's email
           provider for mail you send.
         </p>
         <p>

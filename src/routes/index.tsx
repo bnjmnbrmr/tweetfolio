@@ -985,6 +985,10 @@ async function postSubmission(link: string): Promise<{ status?: string }> {
 const PILL_BASE =
   "pill inline-flex cursor-pointer items-center rounded-md bg-muted text-xs font-bold text-foreground hover:-translate-y-0.5 hover:bg-foreground/12 focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-hidden";
 const PILL = `${PILL_BASE} gap-1 px-2 py-0.5`;
+/* The support link wears the same pill as its neighbours but in the inverted colours of the
+ * sheets' buttons, so it is the one pill that stands out without a second accent colour. */
+const PILL_HOT =
+  "pill inline-flex cursor-pointer items-center gap-1 rounded-md bg-foreground px-2 py-0.5 text-xs font-bold text-background hover:-translate-y-0.5 hover:opacity-90 focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-hidden";
 /* The note's two exits — where else to find him, and what else he builds — wear the button the
  * sheets already use for their actions (Send link, Open email app, Close): filled with the text
  * colour and lettered in the ground's. One shape for every pressable thing inside a sheet, so a
@@ -2377,21 +2381,15 @@ function Index() {
                 >
                   legal
                 </button>
-                {/* A support link for the archive: the badge is the service's own, so the
-                    toast size stays theirs. */}
+                {/* A plain link, not the service's badge image: nothing is loaded from its host
+                    until a reader chooses to open it. */}
                 <a
                   href="https://buymeatokens.com/benjamin?ref=badge"
                   target="_blank"
                   rel="noreferrer"
-                  aria-label="Buy me AI tokens"
+                  className={PILL_HOT}
                 >
-                  <img
-                    src="https://buymeatokens.com/api/badge/benjamin"
-                    alt="Buy me AI tokens"
-                    width={181}
-                    height={36}
-                    className="block h-9 w-auto rounded-full"
-                  />
+                  buy me AI tokens
                 </a>
               </p>
             </div>
