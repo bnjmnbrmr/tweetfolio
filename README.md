@@ -597,3 +597,5 @@ modification, redistribution or deployment, and no training data.
 The posts and media in the archive belong to their authors, not to this repository — see
 [`/copyright`](src/routes/copyright.tsx) and [`/takedown`](src/routes/takedown.tsx). Third-party
 dependencies keep their own licences.
+
+[![Buy me AI tokens](https://buymeatokens.com/api/badge/benjamin?theme=light)](https://buymeatokens.com/benjamin?ref=badge)
