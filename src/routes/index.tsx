@@ -2377,6 +2377,22 @@ function Index() {
                 >
                   legal
                 </button>
+                {/* A support link for the archive: the badge is the service's own, so the
+                    toast size stays theirs. */}
+                <a
+                  href="https://buymeatokens.com/benjamin?ref=badge"
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label="Buy me AI tokens"
+                >
+                  <img
+                    src="https://buymeatokens.com/api/badge/benjamin"
+                    alt="Buy me AI tokens"
+                    width={181}
+                    height={36}
+                    className="block h-9 w-auto rounded-full"
+                  />
+                </a>
               </p>
             </div>
             <p className="pt-4">

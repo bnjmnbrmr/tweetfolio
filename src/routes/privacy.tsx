@@ -38,8 +38,8 @@ function PrivacyPage() {
           <p>
             {SITE_NAME} has no accounts for readers, no tracking cookies and no analytics product.
             This page says exactly what the site processes, where it goes and how long it stays —
-            including the one part that talks to a third party: the form that sends a post
-            suggestion.
+            including the parts that talk to a third party: the form that sends a post suggestion
+            and the support badge at the top of the archive.
           </p>
           <p>
             If you only read the archive, the site sets no cookie on your device and keeps no
@@ -264,6 +264,12 @@ function PrivacyPage() {
           third-party script, no tracking pixel and no embedded player. A card links to X but embeds
           nothing from it: the picture you see is the archive's own copy.
         </p>
+        <p>
+          One picture comes from outside: the small support badge at the top of the archive is
+          loaded from <Ext href="https://buymeatokens.com/">buymeatokens.com</Ext>. That server sees
+          your IP address and browser headers like any server does; clicking the badge opens its
+          site under its own policy. The site works the same with the badge blocked.
+        </p>
       </LegalSection>
 
       <LegalSection title="Signing in as the publisher">
@@ -396,7 +402,8 @@ function PrivacyPage() {
           providers the site needs to work: Cloudflare for hosting, the archive cache, the search
           counter and the Trending database, GitHub for the repository and the publisher's sign-in,
           Notion for the post database, jsDelivr for media delivery, the submission service for a
-          suggested link, and the publisher's email provider for mail you send.
+          suggested link, buymeatokens.com for the support badge picture, and the publisher's email
+          provider for mail you send.
         </p>
         <p>
           Some of these providers are in the United States. Transfers outside the EU/EEA rely on
